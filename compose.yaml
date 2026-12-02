@@ -17,7 +17,8 @@ services:
       resources:
         limits:
           # Both Taggers loaded: about 360 MiB at idle, about 400 MiB under 16 concurrent
-          # clients (README, "Run with Docker"). 1 GiB leaves room for longer Titles.
+          # clients (docs/operations.md, "Running the image"). 1 GiB leaves room for longer
+          # Titles.
           memory: 1g
     healthcheck:
       test:

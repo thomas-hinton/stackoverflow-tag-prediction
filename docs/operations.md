@@ -1,0 +1,293 @@
+# Training, releasing and serving
+
+How the Taggers are trained, gated and released by the CT workflow, how a Release becomes the
+Docker image on GHCR, and how to run that image. The [README](../README.md) has the
+quickstarts; this page has the details.
+
+## Running the image
+
+`SO_TAGGER_IMAGE_TAG=v0.3.0 docker compose up` runs a given Release instead of the latest one,
+`SO_TAGGER_PORT` changes the port on the host, and `SO_TAGGER_TORCH_THREADS` caps the CPU
+threads of the Transformer tagger. The service restarts unless stopped, and Docker marks it
+healthy once `GET /health` returns 200.
+
+Measured on an image built locally from the `v0.3.0` Tagger archives (Docker 29, WSL 2 on a
+laptop CPU), with the network disabled (`--network none`):
+
+| Measure | Value |
+| --- | --- |
+| Image size | 1.53 GB uncompressed, about 0.6 GB to download |
+| Memory at idle, both Taggers loaded | about 360 MiB |
+| Memory under load (16 concurrent clients, both Taggers) | about 400 MiB |
+| Cold start (`docker run` to `/health` answering 200) | about 7.4 s |
+| Latency per request, alone | about 20 ms (Linear), about 25 ms (Transformer) |
+
+The `v1.0.0` image pulled from GHCR has the same size (1.53 GB unpacked, 0.61 GB to download)
+and used about 420 MiB after 200 sequential requests to each Tagger; its latency is measured in
+section 6 of the [comparison report](report.md#latency-and-footprint).
+
+The recommended memory limit is **1 GiB**: [`compose.yaml`](../compose.yaml) sets it, leaving room
+for longer Titles and bursts. PyTorch accounts for most of the image (about 0.8 GB of the
+1.11 GB virtual environment), the Transformer tagger for 0.28 GB.
+
+To build the image yourself from a Release instead of pulling it:
+
+```bash
+RELEASE_TAG=v0.3.0 docker compose -f compose.yaml -f compose.build.yaml up --build
+# or, without Compose:
+docker build --build-arg RELEASE_TAG=v0.3.0 -t so-tagger:v0.3.0 .
+```
+
+The [`Dockerfile`](../Dockerfile) is a multi-stage build on a slim Python 3.12 base. It installs the
+runtime dependencies with the `transformer` extra (`uv sync --frozen --no-dev --extra
+transformer`), whose PyTorch comes from the CPU wheel index only, and drops the third-party test
+suites and torch's C++ headers. It downloads both Tagger archives of the Release given by
+`RELEASE_TAG` at build time, and the build fails with the missing URL when the Release lacks
+one. The final stage holds no build tool, no cache, no test and no notebook. The image sets the
+Hugging Face offline variables (`HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE`), so the container
+never reaches the network at runtime, and runs `so-tagger serve` as a non-root user on port
+8000. It carries a `HEALTHCHECK` on `/health` and OCI labels for the source repository, the
+Release version and the commit.
+
+## Releases
+
+Trained Taggers are published as GitHub Release assets, not committed
+([ADR 0002](adr/0002-github-releases-for-model-artifacts.md)). Publishing a Release
+builds, smoke-tests and pushes its Docker image.
+
+```mermaid
+flowchart TD
+    taggerDir["Tagger directories<br/>artifacts/linear/<br/>artifacts/transformer/"] -->|"so-tagger package"| assets["Release assets<br/>linear-tagger.tar.gz, linear-metrics.json<br/>transformer-tagger.tar.gz, transformer-metrics.json"]
+    assets -->|"gh release create"| release["Release vX.Y.Z"]
+    subgraph cdWorkflow ["CD workflow"]
+        build["Build image<br/>RELEASE_TAG=vX.Y.Z"] --> smoke["Smoke test<br/>/health lists both Taggers<br/>POST /suggest with each"]
+        smoke --> push["Push to GHCR<br/>vX.Y.Z and latest"]
+    end
+    release --> onRelease(["release: published"])
+    onRelease --> build
+    onDispatch(["workflow_dispatch"]) --> build
+    onCall(["workflow_call<br/>(training workflow)"]) --> build
+    release -. "both Tagger archives downloaded at build time" .-> build
+    push --> up["docker compose up<br/>serves Suggestions"]
+```
+
+*Look at the dashed arrow: the image never contains a Tagger from the repository; whichever of
+the three triggers starts the CD workflow, the build downloads both Tagger archives from the
+Release.*
+
+### Release asset convention
+
+- Release tags follow semantic versioning: `vMAJOR.MINOR.PATCH` (e.g. `v0.1.0`).
+- For each Tagger kind it carries, a Release has two assets:
+  - `<kind>-tagger.tar.gz`: the Tagger directory, its files at the archive root;
+  - `<kind>-metrics.json`: the [metrics file](metrics.md) of that Tagger on the test split.
+
+  The Docker image needs both `linear-tagger.tar.gz` and `transformer-tagger.tar.gz`.
+
+`package` builds these assets from a Tagger directory. It writes the Release tag into the
+archived `metadata.json` as the Tagger's `version`, which `/health` and `/suggest` report; the
+Tagger directory itself is left untouched.
+
+```bash
+uv run so-tagger package --release-tag v0.3.0 --metrics metrics/linear-test.json
+# -> dist/linear-tagger.tar.gz and dist/linear-metrics.json
+uv run --extra transformer so-tagger package --release-tag v0.3.0 --tagger transformer \
+  --metrics metrics/transformer-test.json
+# -> dist/transformer-tagger.tar.gz and dist/transformer-metrics.json
+```
+
+### Continuous delivery
+
+The [CD workflow](../.github/workflows/cd.yml) builds the image of a Release, starts it, checks
+that `/health` answers 200 and lists both Taggers as loaded with the Release tag, and that
+`POST /suggest` returns at least one Suggestion from each Tagger, then pushes
+`ghcr.io/thomas-hinton/stackoverflow-tag-prediction` with the tags `vX.Y.Z` and `latest`. It
+runs:
+
+- on `release: published`, when a Release is published by hand;
+- on `workflow_dispatch` with a `release_tag` input, to rebuild the image of an existing Release
+  (`gh workflow run cd.yml -f release_tag=v0.1.0`);
+- on `workflow_call` with a `release_tag` input. A Release created inside another workflow with
+  the default `GITHUB_TOKEN` triggers no `release` event, so the training workflow calls this
+  one explicitly.
+
+The image is built from the code at the Release tag. Rebuilding an older Release moves `latest`
+back to it.
+
+### Manual release (fallback)
+
+Releases are normally published by the [training workflow](#training-and-releasing). Whenever it
+cannot run, a Release is made by hand from a clone on `main`:
+
+```bash
+uv sync --extra transformer
+uv run so-tagger train                    # artifacts/linear/
+uv run so-tagger evaluate                 # metrics/linear-test.json
+uv run so-tagger train --tagger transformer      # artifacts/transformer/, about 25 minutes
+uv run so-tagger evaluate --tagger transformer   # metrics/transformer-test.json
+uv run so-tagger package --release-tag v0.3.0 --metrics metrics/linear-test.json
+uv run so-tagger package --release-tag v0.3.0 --tagger transformer \
+  --metrics metrics/transformer-test.json
+uv run so-tagger release-notes --metrics metrics/linear-test.json \
+  --metrics metrics/transformer-test.json > release-notes.md
+gh release create v0.3.0 dist/linear-tagger.tar.gz dist/linear-metrics.json \
+  dist/transformer-tagger.tar.gz dist/transformer-metrics.json \
+  --target main --prerelease --title v0.3.0 --notes-file release-notes.md
+```
+
+Publishing the Release starts the CD workflow; follow it with `gh run watch`. The workflow
+pushes the image with the repository's `GITHUB_TOKEN`, and the image's
+`org.opencontainers.image.source` label points at the repository. The GHCR package is therefore
+linked to the repository and inherits its public visibility: `docker compose up` pulls the
+image without `docker login`, and no step on GHCR is needed. If the pull fails with
+`unauthorized` or `denied`, check the visibility in the package settings on GitHub.
+
+## Training and releasing
+
+The [CT workflow](../.github/workflows/ct.yml) trains both Taggers on GitHub-hosted runners, gates
+each one against its own floor and publishes them together as one Release. Nothing depends on
+the maintainer's laptop, and every published Tagger is traceable to a commit and its metrics.
+Trigger it in the evening from **Actions → CT → Run workflow**, or:
+
+```bash
+gh workflow run ct.yml -f version=0.2.0                      # train, gate, release v0.2.0, build its image
+gh workflow run ct.yml -f version=0.2.0 -f dry_run=true      # same, without the Release and the image
+gh workflow run ct.yml -f version=0.2.0 -f taggers=linear    # debug one Tagger: always a dry run
+gh run watch
+```
+
+| Input | Meaning |
+| --- | --- |
+| `version` | Required. The version to release, `MAJOR.MINOR.PATCH` without the `v` (e.g. `0.2.0`); the Release is tagged `v0.2.0`. The run fails at once if it is not semantic versioning or if the tag or Release already exists. |
+| `dry_run` | Default `false`. When `true`, every job runs, Release notes included, except creating the Release, so the CD workflow does not run either. Use it to try a change before releasing it. |
+| `taggers` | Default `both`. `linear` or `transformer` trains that Tagger only, to debug it without waiting for the other. A Release always holds both Taggers, so any value but `both` **forces a dry run**, whatever `dry_run` says. |
+
+The next morning, the run has one of two outcomes:
+
+- **success**: a Release `vX.Y.Z` with `linear-tagger.tar.gz`, `linear-metrics.json`,
+  `transformer-tagger.tar.gz` and `transformer-metrics.json`, and the image `vX.Y.Z` on GHCR;
+- **failure**: the job summary names the Tagger that fell below its floor, or the job that
+  failed, and nothing is published.
+
+### Job graph
+
+```mermaid
+flowchart LR
+    dispatch(["workflow_dispatch<br/>version, dry_run, taggers"]) --> prepare["prepare<br/>validate inputs,<br/>reproducibility check"]
+    prepare --> linear["train-linear<br/>train, evaluate, package, gate"]
+    prepare --> transformer["train-transformer<br/>train, evaluate, package, gate"]
+    linear --> release{"release<br/>both gates passed?"}
+    transformer --> release
+    release -->|"not a dry run"| deliver["deliver<br/>CD workflow:<br/>image vX.Y.Z on GHCR"]
+    linear -.-> artifacts[("Workflow artifacts<br/>&lt;kind&gt;-tagger-vX.Y.Z")]
+    transformer -.-> artifacts
+```
+
+*The two training jobs run side by side; the release job waits for both and runs only when both
+passed their gate, and the image is built only from a published Release.*
+
+1. **prepare** validates the inputs (semantic versioning, `main` unless a dry run, tag and
+   Release not taken), then regenerates the split from the committed raw dataset and
+   `config.toml` with `prepare` and `split`: the run fails if `data/splits/` differs from the
+   committed files.
+2. **train-linear** and **train-transformer** run in parallel. Each one trains its Tagger,
+   evaluates it on the test split, packages the Release assets and runs the quality gate:
+   `so-tagger gate` compares the test micro-F1 with the floor of the Tagger kind in
+   `[quality_gate.min_test_micro_f1]` of `config.toml` (see [Quality-gate
+   floors](#quality-gate-floors)). One Tagger failing does not stop the other, so every run
+   gives both verdicts.
+3. **release** runs only when both training jobs succeeded. It downloads both workflow
+   artifacts, writes the Release notes with `so-tagger release-notes` (a side-by-side table of
+   both Taggers' test metrics, Score cut-offs and training times, then the frequency cut-off,
+   the dataset sizes, the commit and a link to the run) and, unless the run is a dry run,
+   creates the Release from `main` with the four assets.
+4. **deliver** calls the [CD workflow](#continuous-delivery), which builds, smoke-tests and
+   pushes the image `vX.Y.Z` and `latest` to GHCR.
+5. **summary** always runs last: its job summary shows both Taggers' headline metrics, their
+   gate results and the Release link.
+
+The **train-transformer** job fine-tunes DistilBERT on CPU, so it is long. It has a 330-minute
+timeout, within GitHub's 6-hour job limit. It caches the `uv` environment and the Hugging Face
+checkpoint between runs. It gives PyTorch one thread per physical core of the runner through
+`SO_TAGGER_TORCH_THREADS`, the environment variable of `train --torch-threads`: on a 4-vCPU
+runner with 2 cores, an epoch took 98 s on 2 threads and 168 s on 4 on the same runner model.
+The issue asked for one thread per CPU; one per physical core is used instead because it is
+faster. It logs its progress every 50 steps and after every epoch, so the run can be followed
+live with `gh run watch` or in the job log.
+
+Hosted runners do not all have the same CPU, so the Transformer tagger's training time **and its
+scores** vary from run to run, even with the same thread count: the first runs gave a test
+micro-F1 of 0.512 in 16 min and of 0.490 in 26 min. The Linear tagger gives the same scores on
+every run.
+
+| Job | Expected duration on a GitHub-hosted runner (measured on the first runs) |
+| --- | --- |
+| prepare | about 20 s |
+| train-linear | about 25 s |
+| train-transformer | 16 to 27 min, depending on the runner (10 epochs of 180 steps, 95 to 155 s each) |
+| release, summary | about 30 s |
+| deliver (CD) | 2 to 6 min |
+
+### Quality-gate floors
+
+Each Tagger kind has its own floor on the test micro-F1 in `[quality_gate.min_test_micro_f1]`
+of `config.toml`. The floors follow one rule, recorded next to them with the scores they come
+from:
+
+> **floor = lowest test micro-F1 observed on the CT runs - 0.03, rounded down to two decimals**
+
+A floor must catch a real regression without failing on ordinary run-to-run noise, so the
+margin was chosen after measuring that noise:
+
+| Tagger | Test micro-F1 observed | Run-to-run noise | Floor |
+| --- | --- | --- | --- |
+| Linear | 0.5085 on 4 CT runs, and on 5 local runs with different seeds | none: liblinear reaches the same optimum whatever the seed | **0.47** |
+| Transformer | 0.5124, 0.5124, 0.5013 and 0.4900 on 4 CT runs | up to 0.022: the runner's CPU and the thread count change the result | **0.45** |
+
+The gate reads only the test micro-F1. For reference, the same runs gave a macro-F1 of 0.463
+(Linear) and 0.342 to 0.374 (Transformer), and a validation micro-F1 of 0.523 (Linear) and 0.525
+to 0.531 at the Transformer's kept epoch.
+
+The 0.03 margin is larger than the noise of either Tagger, so a Tagger that trains as usual
+passes with room to spare. After rounding down, each floor sits about 0.04 below the lowest
+score observed for its kind: a change that costs that much micro-F1 fails the gate, and so does
+a grossly broken run, such as a Transformer stuck on the "predict the Tag frequencies" plateau
+(validation micro-F1 0.13, see `config.toml`). Validation micro-F1 also shows that the
+Transformer's score does not hang on a lucky epoch: it plateaus from epoch 8, between 0.519 and
+0.531, on the 3 runs whose epochs were checked.
+
+When a change is meant to improve a Tagger, apply the rule again to the new scores in the same
+pull request, so that the floor follows the Tagger and a later regression is caught. Four
+Transformer runs are a thin sample: if a run that trained correctly falls below its floor
+because a runner scores lower than any seen so far, add its score to the observed ones in
+`config.toml` and apply the rule again.
+
+### Reading a failed run
+
+Open the run's **summary**. Its table has one row per Tagger:
+
+- `Quality gate failed for the transformer Tagger: test micro-F1 0.1234 is below the floor
+  0.2000 (difference -0.0766).` means that Tagger trained correctly but scored below its floor.
+  The release job is skipped, so nothing is published. Download its workflow artifact
+  (`transformer-tagger-vX.Y.Z`: the packaged Tagger, its metrics file and the gate result) to
+  inspect it, then fix the Tagger or, if the floor is wrong, the floor in `config.toml`.
+- `not reached: see the failed step` or `not run, or stopped before evaluation` means a job
+  failed before the gate (training error, timeout): open that job's log.
+- If **prepare** failed, no Tagger was trained: the inputs were rejected or the split is not
+  reproducible, and the error annotation says which.
+
+Whatever the outcome, each training job uploads what it produced as a workflow artifact named
+`<kind>-tagger-vX.Y.Z`. Published Releases appear on the
+[Releases page](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases) and
+their images on the GHCR package of the repository.
+
+Only one training run executes at a time: a second run waits for the first to finish. When the
+workflow cannot run, use the [manual release](#manual-release-fallback).
+
+The gate and the notes also run locally:
+
+```bash
+uv run so-tagger gate                     # checks metrics/linear-test.json; exit code 1 below the floor
+uv run so-tagger gate --tagger transformer
+uv run so-tagger release-notes --metrics metrics/linear-test.json --metrics metrics/transformer-test.json
+```

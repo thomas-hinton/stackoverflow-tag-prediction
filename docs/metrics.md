@@ -90,8 +90,9 @@ durations.
 
 ## Results on the test split
 
-First run of each Tagger on the frozen split (615 test Questions, 86 Supported tags), with the
-default `config.toml`:
+The results of the released Taggers (v1.0.0), with per-Tag tables and charts, are in the
+[comparison report](report.md#6-results). Below is the first run of each Tagger on the frozen
+split (615 test Questions, 86 Supported tags), on a laptop, with the default `config.toml`:
 
 | Tagger | Score cut-off (validation micro-F1) | micro-F1 | macro-F1 | P@1 | P@3 | R@5 | Suggestions per Question | Training |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -26,7 +26,7 @@ htmlcov/
 data/prepared/
 artifacts/
 models/
-metrics/
+/metrics/
 *.joblib
 *.safetensors
 *.onnx
