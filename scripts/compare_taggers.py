@@ -86,20 +86,20 @@ def disagreements(linear: Tagger, transformer: Tagger, questions: list[Question]
     only_linear: list[str] = []
     only_transformer: list[str] = []
     for question in questions:
-        true = set(question.tags) & set(linear.supported_tags)
-        lin = linear.suggest(question.title)
-        tra = transformer.suggest(question.title)
-        lin_tags = {s.tag for s in lin}
-        tra_tags = {s.tag for s in tra}
-        if lin_tags != tra_tags:
+        true_tags = set(question.tags) & set(linear.supported_tags)
+        linear_list = linear.suggest(question.title)
+        transformer_list = transformer.suggest(question.title)
+        linear_tags = {s.tag for s in linear_list}
+        transformer_tags = {s.tag for s in transformer_list}
+        if linear_tags != transformer_tags:
             differ += 1
         row = (
-            f"| {question.title} | {', '.join(f'`{t}`' for t in sorted(true))} "
-            f"| {suggestions_cell(lin)} | {suggestions_cell(tra)} |"
+            f"| {question.title} | {', '.join(f'`{t}`' for t in sorted(true_tags))} "
+            f"| {suggestions_cell(linear_list)} | {suggestions_cell(transformer_list)} |"
         )
-        if lin_tags == true and not tra_tags & true:
+        if linear_tags == true_tags and not transformer_tags & true_tags:
             only_linear.append(row)
-        elif tra_tags == true and not lin_tags & true:
+        elif transformer_tags == true_tags and not linear_tags & true_tags:
             only_transformer.append(row)
     header = [
         "| Test Title | True Supported tags | Linear tagger | Transformer tagger |",

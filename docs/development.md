@@ -45,8 +45,8 @@ uv run jupyter lab notebooks/
 
 The tables and charts of the [comparison report](report.md) are generated from the metrics
 files of a Release by `so-tagger report-tables` and `so-tagger report-charts`; the charts need
-matplotlib, from the `docs` group. The commands are in
-[Regenerating this report](report.md#regenerating-this-report).
+matplotlib, from the `docs` group. `scripts/refresh_report.sh vX.Y.Z` runs both on a Release;
+see [Regenerating this report](report.md#regenerating-this-report).
 
 ## Documentation screenshots
 

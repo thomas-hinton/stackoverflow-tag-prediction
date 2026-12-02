@@ -113,15 +113,15 @@ within word boundaries, followed by one logistic regression per Supported tag (l
 
 - **It gives probabilities natively.** The Suggestion policy compares Scores of 86 different
   Tags with **one global Score cut-off**; that only makes sense if a Score of 0.6 means about
-  the same for every Tag. Logistic regression outputs a probability per Tag, reasonably
-  calibrated. A linear SVM outputs a distance to its margin, which has no probability scale and
+  the same for every Tag. Logistic regression outputs a probability per Tag directly, with no
+  extra step. A linear SVM outputs a distance to its margin, which has no probability scale and
   differs between Tags; it would need an extra calibration step (Platt scaling with
   cross-validation) and more data spent on it.
 - **Its accuracy is close to, here slightly above, a linear SVM** on the same features.
 - **Naive Bayes is clearly less accurate** on these Titles. It is often cited for poorly
-  calibrated probabilities, because it assumes the n-grams are independent; on this data its
-  calibration in the range where the cut-off decides is about the same as logistic regression's,
-  so accuracy, not calibration, is what rules it out here.
+  calibrated probabilities, because it assumes the n-grams are independent. That is **not** what
+  this data shows: its calibration is about the same as logistic regression's, so accuracy, not
+  calibration, is what rules it out here.
 
 Supporting evidence, from [`scripts/compare_linear_models.py`](../scripts/compare_linear_models.py)
 (same features, same split, cut-off tuned on validation for each model; calibration error is the
@@ -134,9 +134,15 @@ expected calibration error with 10 bins, lower is better):
 | Complement Naive Bayes | 0.78 | 0.419 | 0.235 | 0.535 | 0.666 | 0.011 | 0.113 |
 
 The logistic regression row reproduces the released Linear tagger exactly (micro-F1 0.509,
-macro-F1 0.463). The SVM's squashed margins are far from probabilities (calibration error 0.23),
-so its global cut-off would mean something different for every Tag. Naive Bayes needs a cut-off
-of 0.78 and still loses 0.09 micro-F1 and half of the macro-F1.
+macro-F1 0.463). Its calibration is good overall (0.008), but that figure is dominated by the
+many negatives scored near 0; where the cut-off decides (Scores ≥ 0.1) it is off by 0.13 on
+average, as is Naive Bayes (0.11). "Reasonably calibrated" therefore means good enough for one
+global cut-off tuned on validation, not exact probabilities; per-Tag cut-offs or calibration
+([Improvements](#10-improvements)) would address the rest. The SVM row is deliberately
+uncalibrated, to show what its raw margins give: a sigmoid of them is far from a probability
+(0.23). Platt scaling would fix that at the cost of cross-validated fits, while its accuracy
+would stay below logistic regression's. Naive Bayes needs a cut-off of 0.78 and still loses
+0.09 micro-F1 and half of the macro-F1.
 
 **Why character n-grams.** The word tokenizer keeps runs of letters and digits only, so `c#`
 becomes `c`, `.net` becomes `net` and `c++` becomes `c`: three different Tags collapse onto two
@@ -282,19 +288,15 @@ Drawn from the same metrics files by `so-tagger report-charts`.
 
 ![Grouped bar chart of the test metrics of the two Taggers of Release v1.0.0: micro-F1, macro-F1, P@1, P@3, P@5, R@1, R@3 and R@5, with the Linear tagger in blue and the Transformer tagger in orange. The two bars are within 0.02 of each other on every metric except macro-F1, where the Linear tagger reaches 0.46 and the Transformer tagger 0.36.](images/report/metrics-comparison.png)
 
-*Look at macro-F1: it is the only metric where the bars clearly differ; elsewhere the
-Transformer tagger is equal or ahead by 0.01 to 0.02.*
+*Look at macro-F1: the only metric where the bars clearly differ, in favour of the Linear tagger.*
 
 ![Two horizontal bar charts for the Linear tagger: on the left its 10 best Supported tags by test F1, from regex and oracle at 1.00 down to perl at 0.80; on the right its 10 worst, all at F1 0.00, such as security, winapi and cocoa-touch, each with 3 to 5 test Questions.](images/report/linear-tag-f1.png)
 
-*Look at the n in each label: the worst Tags all have 5 or fewer test Questions, and the
-Linear tagger misses them entirely (12 Tags are at F1 0, listed by decreasing support).*
+*Look at the n labels: the Linear tagger's 12 Tags at F1 0 all have 5 or fewer test Questions.*
 
 ![Two horizontal bar charts for the Transformer tagger: on the left its 10 best Supported tags by test F1; on the right its 10 worst, all at F1 0.00, such as arrays, image and oop, with 5 to 7 test Questions each.](images/report/transformer-tag-f1.png)
 
-*Look at the support of the worst Tags: the Transformer tagger gets F1 0 on Tags with up to 7
-test Questions, where the Linear tagger's failures stop at 5. Ties at F1 0 are listed by
-decreasing support, and 32 Tags tie there.*
+*Look at the right panel's title: 32 Tags at F1 0, some with 6 or 7 test Questions.*
 
 ### Qualitative comparison
 
@@ -460,8 +462,7 @@ flowchart LR
     release --> cdwf
 ```
 
-*Look at the gate: nothing reaches GHCR unless both Taggers of a run pass their floor, and
-the image is always built from a Release, never from files on a laptop.*
+*Look at the gate: nothing reaches GHCR unless both Taggers pass, and only from a Release.*
 
 | Stage | Where |
 | --- | --- |
@@ -474,18 +475,15 @@ the image is always built from a Release, never from files on a laptop.*
 
 ![The GitHub Actions page of the successful CT run that produced v1.0.0: status Success, total duration 35 min 20 s, 4 artifacts, and the job graph prepare, then a train matrix of 2 jobs, then release, then deliver / image and summary, every job with a green check.](images/screenshots/github-ct-run.png)
 
-*Look at the job graph: the two training jobs run as one matrix between `prepare` and
-`release`, and `deliver / image` calls the CD workflow once the Release exists.*
+*Look at the job graph: both training jobs run as one matrix between `prepare` and `release`.*
 
 ![The GitHub Release page of v1.0.0, released by github-actions from commit 2d5663f: its notes hold the side-by-side table of both Taggers' test metrics, Score cut-offs and training times, then the frequency cut-off and dataset sizes.](images/screenshots/github-release-v1.png)
 
-*Look at the author and the commit: `github-actions` published it from `2d5663f`, and its
-notes are generated from the same metrics files as this report.*
+*Look at the author: `github-actions` published it from commit `2d5663f`, not a person.*
 
 ![The GitHub Container Registry page of the stackoverflow-tag-prediction image: public, latest version v1.0.0, the docker pull command, and the list of tagged versions from v0.1.0 to v1.0.0.](images/screenshots/github-ghcr-package.png)
 
-*Look at the version list: one image per Release, `latest` on v1.0.0, and the package is
-public, so `docker compose up` needs no login.*
+*Look at the version list: one public image per Release, with `latest` on v1.0.0.*
 
 ## 9. Limitations
 
@@ -536,20 +534,16 @@ public, so `docker compose up` needs no login.*
 ## Regenerating this report
 
 The tables and charts come from the metrics files of a Release, never from figures typed by
-hand. After a new Release `vX.Y.Z`, from the repository root:
+hand. After a new Release `vX.Y.Z`, one command from the repository root regenerates them:
 
 ```bash
-gh release download vX.Y.Z -p '*-metrics.json' -D docs/report-data/vX.Y.Z
-uv run so-tagger report-tables --release-tag vX.Y.Z --into docs/report.md \
-  --metrics docs/report-data/vX.Y.Z/linear-metrics.json \
-  --metrics docs/report-data/vX.Y.Z/transformer-metrics.json
-uv run --group docs so-tagger report-charts \
-  --metrics docs/report-data/vX.Y.Z/linear-metrics.json \
-  --metrics docs/report-data/vX.Y.Z/transformer-metrics.json
+scripts/refresh_report.sh vX.Y.Z
 ```
 
-`report-tables --into` replaces only the block between the `report-tables` markers of section
-6; `report-charts` rewrites the three PNGs in `docs/images/report/`. The prose of sections 6 and
+[The script](../scripts/refresh_report.sh) downloads the Release's metrics files to
+`docs/report-data/vX.Y.Z/`, then runs `so-tagger report-tables --release-tag vX.Y.Z --into
+docs/report.md`, which replaces only the block between the `report-tables` markers of section 6,
+and `so-tagger report-charts`, which rewrites the three PNGs in `docs/images/report/`. The prose of sections 6 and
 7 quotes figures from those tables and must be reread. The qualitative comparison, the latency
 and the disagreements come from `scripts/compare_taggers.py`, run on the extracted Tagger
 archives of the Release:

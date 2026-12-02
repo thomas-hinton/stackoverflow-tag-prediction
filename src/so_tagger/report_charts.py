@@ -18,7 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from so_tagger.release import metric_value  # noqa: E402
-from so_tagger.report import TAG_TABLE_SIZE, ReportError, ranked_tags  # noqa: E402
+from so_tagger.report import TAG_TABLE_SIZE, ReportError, ranked_tags, tagger_name  # noqa: E402
 
 SURFACE = "#ffffff"
 TEXT_PRIMARY = "#191919"
@@ -42,25 +42,22 @@ COMPARED_METRICS: tuple[tuple[str, tuple[str, ...]], ...] = (
 """The metrics of the grouped bar chart: label and path inside ``metrics``."""
 
 
-def draw_report_charts(reports: Sequence[Mapping[str, Any]], output_dir: Path) -> list[Path]:
+def draw_report_charts(metrics_files: Sequence[Mapping[str, Any]], output_dir: Path) -> list[Path]:
     """Draw every chart of the report into ``output_dir`` and return the files written."""
-    if not reports:
+    if not metrics_files:
         raise ReportError("The report charts need at least one metrics file.")
     output_dir.mkdir(parents=True, exist_ok=True)
     try:
-        written = [_metrics_comparison(reports, output_dir / "metrics-comparison.png")]
+        written = [_metrics_comparison(metrics_files, output_dir / "metrics-comparison.png")]
         written += [
-            _tag_f1(report, output_dir / f"{report['tagger']}-tag-f1.png") for report in reports
+            _tag_f1(metrics_file, output_dir / f"{metrics_file['tagger']}-tag-f1.png")
+            for metrics_file in metrics_files
         ]
+    except ReportError:
+        raise
     except (KeyError, TypeError, ValueError) as error:
-        if isinstance(error, ReportError):
-            raise
         raise ReportError(f"The metrics file lacks what the charts need: {error}.") from error
     return written
-
-
-def _name(report: Mapping[str, Any]) -> str:
-    return f"{str(report['tagger']).capitalize()} tagger"
 
 
 def _style(ax: Any) -> None:
@@ -79,21 +76,21 @@ def _save(fig: Any, path: Path) -> Path:
     return path
 
 
-def _metrics_comparison(reports: Sequence[Mapping[str, Any]], path: Path) -> Path:
+def _metrics_comparison(metrics_files: Sequence[Mapping[str, Any]], path: Path) -> Path:
     labels = [label for label, _ in COMPARED_METRICS]
-    width = 0.8 / len(reports)
+    width = 0.8 / len(metrics_files)
     fig, ax = plt.subplots(figsize=(9, 4.8), dpi=110)
     fig.patch.set_facecolor(SURFACE)
-    for index, report in enumerate(reports):
-        values = [metric_value(report["metrics"], key) for _, key in COMPARED_METRICS]
-        offset = (index - (len(reports) - 1) / 2) * width
+    for index, metrics_file in enumerate(metrics_files):
+        values = [metric_value(metrics_file["metrics"], key) for _, key in COMPARED_METRICS]
+        offset = (index - (len(metrics_files) - 1) / 2) * width
         positions = [position + offset for position in range(len(labels))]
         bars = ax.bar(
             positions,
             values,
             width=width * 0.92,  # a surface gap between adjacent bars
-            color=TAGGER_COLORS.get(str(report["tagger"]), OTHER_COLOR),
-            label=_name(report),
+            color=TAGGER_COLORS.get(str(metrics_file["tagger"]), OTHER_COLOR),
+            label=tagger_name(metrics_file),
             zorder=2,
         )
         ax.bar_label(
@@ -104,7 +101,7 @@ def _metrics_comparison(reports: Sequence[Mapping[str, Any]], path: Path) -> Pat
     ax.set_xlabel("Metric on the test split", color=TEXT_PRIMARY)
     ax.set_ylabel("Score (higher is better)", color=TEXT_PRIMARY)
     ax.set_title(
-        f"Test metrics of the Taggers ({_test_size(reports)} test Questions)",
+        f"Test metrics of the Taggers ({_test_size(metrics_files)} test Questions)",
         color=TEXT_PRIMARY,
         fontsize=11,
         loc="left",
@@ -115,26 +112,26 @@ def _metrics_comparison(reports: Sequence[Mapping[str, Any]], path: Path) -> Pat
     return _save(fig, path)
 
 
-def _test_size(reports: Sequence[Mapping[str, Any]]) -> int:
-    first = reports[0]
+def _test_size(metrics_files: Sequence[Mapping[str, Any]]) -> int:
+    first = metrics_files[0]
     return int(first["split_sizes"][first["split"]])
 
 
-def _tag_f1(report: Mapping[str, Any], path: Path) -> Path:
-    best, worst = ranked_tags(report["metrics"]["per_tag"])
-    color = TAGGER_COLORS.get(str(report["tagger"]), OTHER_COLOR)
+def _tag_f1(metrics_file: Mapping[str, Any], path: Path) -> Path:
+    best, worst = ranked_tags(metrics_file["metrics"]["per_tag"])
+    color = TAGGER_COLORS.get(str(metrics_file["tagger"]), OTHER_COLOR)
     fig, axes = plt.subplots(1, 2, figsize=(10, 4.8), dpi=110, sharex=True)
     fig.patch.set_facecolor(SURFACE)
     for ax, (which, ranked) in zip(axes, (("Best", best), ("Worst", worst)), strict=True):
         shown = ranked[:TAG_TABLE_SIZE]
         tags = [tag for tag, _ in shown]
-        values = [float(scores["f1"]) for _, scores in shown]
+        values = [float(tag_metrics["f1"]) for _, tag_metrics in shown]
         positions = list(range(len(shown)))
         bars = ax.barh(positions, values, height=0.75, color=color, zorder=2)
         ax.bar_label(
             bars,
             labels=[
-                f"{v:.2f} (n={int(s['support'])})" for v, (_, s) in zip(values, shown, strict=True)
+                f"{v:.2f} (n={int(m['support'])})" for v, (_, m) in zip(values, shown, strict=True)
             ],
             padding=3,
             fontsize=8,
@@ -145,14 +142,19 @@ def _tag_f1(report: Mapping[str, Any], path: Path) -> Path:
         ax.set_xlim(0, 1.25)
         ax.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
         ax.set_xlabel("F1 on the test split (n = test Questions with the Tag)", color=TEXT_PRIMARY)
-        ax.set_title(
-            f"{which} {len(shown)} Supported tags", color=TEXT_PRIMARY, fontsize=10, loc="left"
-        )
+        zero = sum(1 for _, tag_metrics in ranked if tag_metrics["f1"] == 0)
+        title = f"{which} {len(shown)} Supported tags"
+        if which == "Worst" and zero >= len(shown):
+            title = (
+                f"Worst: {zero} Supported tags at F1 0,\n"
+                f"the {len(shown)} with most test Questions shown"
+            )
+        ax.set_title(title, color=TEXT_PRIMARY, fontsize=10, loc="left")
         ax.grid(True, axis="x", color=GRID, linewidth=0.8, zorder=0)
         _style(ax)
     axes[0].set_ylabel("Supported tag", color=TEXT_PRIMARY)
     fig.suptitle(
-        f"{_name(report)}: Supported tags by test F1",
+        f"{tagger_name(metrics_file)}: Supported tags by test F1",
         color=TEXT_PRIMARY,
         fontsize=11,
         x=0.01,
