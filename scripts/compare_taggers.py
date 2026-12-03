@@ -4,8 +4,8 @@ Prints Markdown for ``docs/report.md``:
 
 1. the qualitative comparison: both Suggestion lists, with Scores, for hand-picked Titles;
 2. inference latency per Title, for each Tagger, with the method used;
-3. disagreements on the test split: how often the Suggestion lists differ, and a few test
-   Questions where exactly one Tagger finds the true Tags, for the error analysis.
+3. disagreements on the test split: how often the Suggestion lists differ and by how many Tags,
+   and a few test Questions where exactly one Tagger finds the true Tags, for the error analysis.
 
 Run from the repository root on the Tagger directories of a Release (extracted archives):
 
@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import statistics
 import time
+from collections import Counter
 from pathlib import Path
 
 from so_tagger.dataset import read_questions
@@ -83,6 +84,7 @@ def size_mb(directory: Path) -> float:
 
 def disagreements(linear: Tagger, transformer: Tagger, questions: list[Question]) -> list[str]:
     differ = 0
+    by_size: Counter[int] = Counter()
     only_linear: list[str] = []
     only_transformer: list[str] = []
     for question in questions:
@@ -93,6 +95,7 @@ def disagreements(linear: Tagger, transformer: Tagger, questions: list[Question]
         transformer_tags = {s.tag for s in transformer_list}
         if linear_tags != transformer_tags:
             differ += 1
+            by_size[len(linear_tags ^ transformer_tags)] += 1
         row = (
             f"| {question.title} | {', '.join(f'`{t}`' for t in sorted(true_tags))} "
             f"| {suggestions_cell(linear_list)} | {suggestions_cell(transformer_list)} |"
@@ -107,6 +110,9 @@ def disagreements(linear: Tagger, transformer: Tagger, questions: list[Question]
     ]
     return [
         f"Suggestion lists differ on {differ} of {len(questions)} test Questions.",
+        "By number of Tags in only one of the two lists: "
+        + ", ".join(f"{size}: {count}" for size, count in sorted(by_size.items()))
+        + ".",
         f"Exactly right for the Linear tagger only, Transformer fully wrong: {len(only_linear)}.",
         f"Exactly right for the Transformer tagger only, Linear fully wrong: "
         f"{len(only_transformer)}.",

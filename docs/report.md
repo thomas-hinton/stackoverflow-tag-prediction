@@ -319,8 +319,10 @@ one and a non-English one. Both Taggers of Release v1.0.0, with the Score of eac
 
 What it shows:
 
-- **Explicit keywords**: both Taggers get them, with the Linear tagger more confident and often
-  one relevant Tag richer (`string`, `datetime` for the C# Title).
+- **Explicit keywords**: the Linear tagger gets every one, with high Scores and often one
+  relevant Tag more (`string`, `datetime` for the C# Title). The Transformer tagger gets most
+  of them but not all: on "How do I parse JSON in Python?" it suggests `json` and `javascript`
+  and misses `python`, a frequent Tag named in the Title.
 - **Implicit keywords**: the Linear tagger links `NullPointerException` and `ArrayList` to
   `java` through character n-grams; the Transformer tagger, which has seen them a handful of
   times, does not.
@@ -391,8 +393,9 @@ a frequent one. Conversely, on the frequent Tags (`php`, `java`, `iphone`, `c++`
 pretrained language model generalises beyond the surface words: F1 0.681 against 0.547 for
 `php`, 0.648 against 0.523 for `java`.
 
-**Where they disagree.** The Suggestion lists differ on 410 of the 615 test Questions, but
-mostly by one extra or missing Tag. On 18 test Questions only the Linear tagger is exactly right
+**Where they disagree.** The Suggestion lists differ on 410 of the 615 test Questions, mostly
+by one or two Tags: 141 differ by one Tag present in only one list, 204 by two (usually one Tag
+swapped for another), and 65 by three or more. On 18 test Questions only the Linear tagger is exactly right
 while the Transformer tagger finds no true Tag; on 14 it is the reverse. Four examples of each
 (from `scripts/compare_taggers.py`):
 
