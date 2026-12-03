@@ -88,7 +88,7 @@ def package_tagger(
     return ReleaseAssets(archive=archive, metrics=metrics_asset)
 
 
-_NOTES_METRICS: tuple[tuple[str, tuple[str, ...]], ...] = (
+HEADLINE_METRICS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("micro-F1", ("micro_f1",)),
     ("micro-precision", ("micro_precision",)),
     ("micro-recall", ("micro_recall",)),
@@ -100,7 +100,8 @@ _NOTES_METRICS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("R@3", ("recall_at_k", "3")),
     ("R@5", ("recall_at_k", "5")),
 )
-"""The rows of the metrics table in the Release notes: label and path inside ``metrics``."""
+"""The headline metrics of a Tagger, shared by the Release notes and the report: label and
+path inside ``metrics``."""
 
 
 def release_notes(reports: Sequence[Mapping[str, Any]], run_url: str | None = None) -> str:
@@ -118,30 +119,32 @@ def release_notes(reports: Sequence[Mapping[str, Any]], run_url: str | None = No
     try:
         kinds = [str(report["tagger"]) for report in reports]
         rows = [
-            _row(label, [f"{_dig(report['metrics'], path):.3f}" for report in reports])
-            for label, path in _NOTES_METRICS
+            markdown_row(
+                label, [f"{metric_value(report['metrics'], path):.3f}" for report in reports]
+            )
+            for label, path in HEADLINE_METRICS
         ]
         rows += [
-            _row(
+            markdown_row(
                 "Suggestions per Question",
                 [f"{report['metrics']['mean_suggestions_per_question']:.2f}" for report in reports],
             ),
-            _row("Score cut-off", [f"{report['score_cutoff']:.2f}" for report in reports]),
-            _row(
+            markdown_row("Score cut-off", [f"{report['score_cutoff']:.2f}" for report in reports]),
+            markdown_row(
                 "Validation micro-F1",
                 [f"{report['validation_micro_f1']:.3f}" for report in reports],
             ),
-            _row(
+            markdown_row(
                 "Training time",
-                [_duration(report.get("training_seconds")) for report in reports],
+                [format_duration(report.get("training_seconds")) for report in reports],
             ),
         ]
         shared = {
-            name: _shared_value(reports, name)
+            name: shared_value(reports, name)
             for name in ("split", "frequency_cutoff", "n_supported_tags")
         }
-        commit = _shared_value(reports, "git_commit", optional=True)
-        sizes = _shared_value(reports, "split_sizes")
+        commit = shared_value(reports, "git_commit", optional=True)
+        sizes = shared_value(reports, "split_sizes")
         details = [
             f"- **Supported tag frequency cut-off**: {shared['frequency_cutoff']} Questions "
             f"({shared['n_supported_tags']} Supported tags)",
@@ -169,8 +172,8 @@ def release_notes(reports: Sequence[Mapping[str, Any]], run_url: str | None = No
             "",
             f"Measured on the {shared['split']} split.",
             "",
-            _row("Metric", names),
-            _row("---", ["---"] * len(names)),
+            markdown_row("Metric", names),
+            markdown_row("---", ["---"] * len(names)),
             *rows,
             "",
             *details,
@@ -179,13 +182,11 @@ def release_notes(reports: Sequence[Mapping[str, Any]], run_url: str | None = No
     )
 
 
-def _row(label: str, cells: Sequence[str]) -> str:
+def markdown_row(label: str, cells: Sequence[str]) -> str:
     return "| " + " | ".join([label, *cells]) + " |"
 
 
-def _shared_value(
-    reports: Sequence[Mapping[str, Any]], name: str, *, optional: bool = False
-) -> Any:
+def shared_value(reports: Sequence[Mapping[str, Any]], name: str, *, optional: bool = False) -> Any:
     """The value of ``name`` in every metrics file, which must be the same in all of them.
 
     A missing value raises ``KeyError``, unless ``optional``: it is then ``None`` everywhere.
@@ -201,7 +202,7 @@ def _shared_value(
     return values[0]
 
 
-def _duration(seconds: float | None) -> str:
+def format_duration(seconds: float | None) -> str:
     """A training time such as ``12 s``, ``2 min 05 s`` or ``1 h 02 min 05 s``."""
     if seconds is None:
         return "unknown"
@@ -214,7 +215,7 @@ def _duration(seconds: float | None) -> str:
     return f"{secs} s"
 
 
-def _dig(values: Mapping[str, Any], path: tuple[str, ...]) -> float:
+def metric_value(values: Mapping[str, Any], path: tuple[str, ...]) -> float:
     value: Any = values
     for key in path:
         value = value[key]

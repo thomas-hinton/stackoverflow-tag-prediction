@@ -32,6 +32,7 @@ from so_tagger.evaluation import (
 )
 from so_tagger.quality_gate import QualityGateError, check_quality_gate, read_metrics_file
 from so_tagger.release import ReleaseError, package_tagger, release_notes
+from so_tagger.report import END_MARKER, START_MARKER, ReportError, embed_in_report, report_tables
 from so_tagger.split import SPLIT_NAMES, SplitError, split_questions, write_split
 from so_tagger.taggers import TAGGER_KINDS, TaggerError, load_tagger, train_tagger
 
@@ -41,6 +42,7 @@ DEFAULT_SPLITS_DIR = Path("data/splits")
 DEFAULT_TAGGERS_DIR = Path("artifacts")
 DEFAULT_METRICS_DIR = Path("metrics")
 DEFAULT_RELEASE_DIR = Path("dist")
+DEFAULT_REPORT_CHARTS_DIR = Path("docs/images/report")
 
 app = typer.Typer(
     help="Suggest Tags for a StackOverflow Question from its Title.",
@@ -95,6 +97,7 @@ def _user_errors() -> Iterator[None]:
         EvaluationError,
         QualityGateError,
         ReleaseError,
+        ReportError,
         SplitError,
         TaggerError,
     ) as error:
@@ -393,6 +396,79 @@ def release_notes_command(
     with _user_errors():
         notes = release_notes([read_metrics_file(path) for path in metrics], run_url)
     typer.echo(notes, nl=False)
+
+
+@app.command("report-tables")
+def report_tables_command(
+    metrics: Annotated[
+        list[Path],
+        typer.Option(
+            help="Metrics file of a Release (`<kind>-metrics.json`), one per Tagger; repeat the "
+            "option to compare several Taggers side by side.",
+            dir_okay=False,
+        ),
+    ],
+    release_tag: Annotated[
+        str | None,
+        typer.Option(help="Release the metrics files come from, named in the first line."),
+    ] = None,
+    into: Annotated[
+        Path | None,
+        typer.Option(
+            help=f"Report to update in place, between its {START_MARKER} and {END_MARKER} "
+            "lines, instead of printing the tables.",
+            dir_okay=False,
+        ),
+    ] = None,
+) -> None:
+    """Print the Markdown tables of the comparison report, generated from metrics files.
+
+    They say which Release, split and commit the figures come from, then hold the Taggers'
+    headline metrics side by side and the best and worst Supported tags of each Tagger by F1,
+    with their support. The metrics files must share the split, dataset and commit.
+    """
+    with _user_errors():
+        tables = report_tables([read_metrics_file(path) for path in metrics], release_tag)
+        if into is not None:
+            embed_in_report(into, tables)
+    if into is None:
+        typer.echo(tables, nl=False)
+    else:
+        typer.echo(f"Report tables written to {into}")
+
+
+@app.command("report-charts")
+def report_charts_command(
+    metrics: Annotated[
+        list[Path],
+        typer.Option(
+            help="Metrics file of a Release (`<kind>-metrics.json`), one per Tagger; repeat the "
+            "option to compare several Taggers.",
+            dir_okay=False,
+        ),
+    ],
+    output_dir: Annotated[
+        Path, typer.Option(help="Where to write the PNG charts.", file_okay=False)
+    ] = DEFAULT_REPORT_CHARTS_DIR,
+) -> None:
+    """Draw the charts of the comparison report from metrics files, as PNG images.
+
+    Writes metrics-comparison.png, a grouped bar chart of the Taggers' micro-F1, macro-F1, P@k
+    and R@k, and <tagger>-tag-f1.png, each Tagger's best and worst Supported tags by F1. Needs
+    matplotlib, from the `docs` dependency group (`uv sync --group docs`).
+    """
+    try:
+        from so_tagger.report_charts import draw_report_charts
+    except ModuleNotFoundError as error:
+        typer.echo(
+            f"Error: {error.name} is missing: install the `docs` group (uv sync --group docs).",
+            err=True,
+        )
+        raise typer.Exit(code=1) from error
+    with _user_errors():
+        written = draw_report_charts([read_metrics_file(path) for path in metrics], output_dir)
+    for path in written:
+        typer.echo(f"Chart written to {path}")
 
 
 @app.command()

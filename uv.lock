@@ -2006,6 +2006,7 @@ dev = [
     { name = "ruff" },
 ]
 docs = [
+    { name = "matplotlib" },
     { name = "pillow" },
     { name = "playwright" },
 ]
@@ -2039,6 +2040,7 @@ dev = [
     { name = "ruff", specifier = ">=0.6" },
 ]
 docs = [
+    { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "playwright", specifier = ">=1.65.2" },
 ]

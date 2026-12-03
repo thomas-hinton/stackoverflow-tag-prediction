@@ -34,6 +34,7 @@ dev = [
     "ruff>=0.6",
 ]
 docs = [
+    "matplotlib>=3.11.2",
     "pillow>=13.0.0",
     "playwright>=1.65.2",
 ]

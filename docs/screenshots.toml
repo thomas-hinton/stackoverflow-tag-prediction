@@ -24,3 +24,19 @@ actions = [
   { click = "#operations-default-suggest_suggest_post .opblock-section-request-body .json-schema-2020-12-keyword--enum button.json-schema-2020-12-accordion" },
   { wait_for = "#operations-default-suggest_suggest_post .opblock-section-request-body .json-schema-2020-12-keyword--enum li:has-text('transformer')" },
 ]
+
+# Public GitHub pages shown in section 8 of the comparison report (docs/report.md).
+[[capture]]
+name = "github-release-v1"
+url = "https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases/tag/v1.0.0"
+viewport = { width = 1280, height = 1220 }
+
+[[capture]]
+name = "github-ct-run"
+url = "https://github.com/thomas-hinton/stackoverflow-tag-prediction/actions/runs/46895663006"
+viewport = { width = 1280, height = 800 }
+
+[[capture]]
+name = "github-ghcr-package"
+url = "https://github.com/thomas-hinton/stackoverflow-tag-prediction/pkgs/container/stackoverflow-tag-prediction"
+viewport = { width = 1280, height = 900 }
