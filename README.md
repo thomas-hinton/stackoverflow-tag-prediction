@@ -38,6 +38,39 @@ documentation is at <http://127.0.0.1:8000/docs>. `SO_TAGGER_IMAGE_TAG=v1.0.0 do
 pins a Release; the other settings, the image's measurements and how to build it yourself are
 in [docs/operations.md](docs/operations.md#running-the-image).
 
+## Live demo
+
+To show the API working in a terminal, start it in a first terminal, then run the demo script
+in a second one:
+
+```bash
+docker compose up
+scripts/demo_api.sh
+```
+
+The script prints `GET /health` (which Taggers are loaded, their Release version and their
+number of Supported tags), then asks `POST /suggest` the Linear tagger and the Transformer tagger
+for the same three Titles: a clear one (a technology is named), an ambiguous one and an
+off-topic one. Each call is headed by one line naming the endpoint, the Tagger and the Title,
+and its JSON is indented:
+
+```text
+=== POST /suggest with the linear tagger: "How do I parse JSON in Python?"
+{
+  "tagger": "linear",
+  "version": "v1.0.0",
+  "suggestions": [
+    {
+      "tag": "python",
+      ...
+```
+
+A Tagger that is not loaded gets one "not loaded" line and the demo carries on; an API that is
+not running gets one message saying how to start it, and a non-zero exit. The script takes the
+base URL as its only argument, `http://127.0.0.1:8000` by default:
+`scripts/demo_api.sh http://127.0.0.1:8080` targets a non-default port, for instance
+`uv run so-tagger serve --port 8080`. It needs only `curl` and Python 3.
+
 ## Quickstart with the CLI
 
 Requires [uv](https://docs.astral.sh/uv/), which installs Python 3.12 if it is missing. From a
@@ -140,7 +173,7 @@ job graph, the quality-gate floors, how to read a failed run and the manual fall
 - The **docs** directory holds the comparison report, the metrics file schema, the operations
   guide, the development guide and the architecture decision records; the **notebooks**
   directory holds the data exploration; **scripts** holds the generators of the charts and
-  measurements that the docs embed.
+  measurements that the docs embed, and the live demo of the API.
 - The **Dockerfile** and **`compose.yaml`** build and run the image; the three workflows in
   `.github/workflows/` are CI, CT and CD.
 
