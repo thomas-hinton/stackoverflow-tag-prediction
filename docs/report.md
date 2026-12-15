@@ -447,7 +447,7 @@ flowchart LR
     subgraph dev ["Code: every change"]
         issue["GitHub issue"] --> branch["branch<br/>type/N-slug"]
         branch --> pr["pull request<br/>Closes #N"]
-        pr --> ci["CI workflow<br/>ruff, mypy, pytest,<br/>hadolint"]
+        pr --> ci["CI workflow<br/>ruff, mypy, pytest,<br/>hadolint, shellcheck"]
         ci -->|"green and up to date"| merge["squash merge<br/>into main"]
     end
     subgraph ct ["Training: on demand"]
