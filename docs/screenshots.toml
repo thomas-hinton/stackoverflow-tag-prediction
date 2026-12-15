@@ -38,7 +38,7 @@ actions = [
   { wait_for = "label:has-text('Both')" },
   { click = "label:has-text('Both')" },
   { click = "button:has-text('How do I parse JSON in Python?')" },
-  { wait_for = ".st-key-results [data-testid='stProgress']" },
+  { wait_for = ".st-key-answers [data-testid='stProgress']" },
 ]
 
 # Public GitHub pages shown in section 8 of the comparison report (docs/report.md).

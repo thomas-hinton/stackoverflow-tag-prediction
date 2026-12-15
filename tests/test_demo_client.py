@@ -1,7 +1,8 @@
 """Seam 8: the demo API client, driven against the real API application.
 
 The API is built with the session's fixture Linear tagger and wrapped in FastAPI's test client,
-which is an ``httpx.Client``: the demo client talks to it exactly as it talks to a real server.
+which has the same interface as the ``httpx.Client`` the page uses: the demo client talks to it
+exactly as it talks to a real server.
 """
 
 import socket
@@ -17,8 +18,8 @@ from so_tagger.demo.client import (
     ApiUnreachable,
     DemoApiClient,
     InvalidTitle,
-    SuggestionList,
     TaggerNotAvailable,
+    TaggerSuggestions,
 )
 from so_tagger.taggers import Tagger
 from tests.conftest import FIXTURE_SUPPORTED_TAGS, RELEASE_TAG
@@ -37,7 +38,7 @@ def test_a_title_gets_the_suggestion_list_of_the_tagger_with_its_version(
     answers = demo_client.suggest(TITLE, ["linear"])
 
     answer = answers["linear"]
-    assert isinstance(answer, SuggestionList)
+    assert isinstance(answer, TaggerSuggestions)
     assert answer.tagger == "linear"
     assert answer.version == RELEASE_TAG
     assert 1 <= len(answer.suggestions) <= 5
@@ -72,7 +73,7 @@ def test_a_tagger_not_loaded_is_not_available_while_the_other_still_answers(
 ) -> None:
     answers = demo_client.suggest(TITLE, ["linear", "transformer"])
 
-    assert isinstance(answers["linear"], SuggestionList)
+    assert isinstance(answers["linear"], TaggerSuggestions)
     assert answers["transformer"] == TaggerNotAvailable("transformer")
 
 
@@ -153,7 +154,7 @@ def test_a_tagger_reported_not_loaded_by_health_is_not_asked(
 
     answers = client.suggest(TITLE, ["linear", "transformer"], status)
 
-    assert isinstance(answers["linear"], SuggestionList)
+    assert isinstance(answers["linear"], TaggerSuggestions)
     assert answers["transformer"] == TaggerNotAvailable("transformer")
     assert list(answers) == ["linear", "transformer"]
     assert asked == ["/health", "/suggest"]

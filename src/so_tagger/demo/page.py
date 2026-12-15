@@ -17,8 +17,8 @@ from so_tagger.demo.client import (
     ApiUnreachable,
     DemoApiClient,
     InvalidTitle,
-    SuggestionList,
     TaggerNotAvailable,
+    TaggerSuggestions,
 )
 
 REPOSITORY_URL: Final = "https://github.com/thomas-hinton/stackoverflow-tag-prediction"
@@ -39,7 +39,7 @@ EXAMPLES: Final = {
 """Example Titles from the comparison report's qualitative comparison, with what they show."""
 
 LOW_SCORE: Final = 0.5
-"""Below this best Score, the page reminds that a low Score means low confidence."""
+"""Below this best Score, the page notes that no Tag looks likely for the Title."""
 
 WAKING_UP: Final = "Asking the API... A free hosted API may take up to a minute to wake up."
 
@@ -61,27 +61,27 @@ def _ask() -> None:
 def _show_answer(tagger: str, answer: Answer) -> None:
     st.subheader(TAGGER_NAMES[tagger])
     match answer:
-        case SuggestionList(version=version, suggestions=suggestions):
+        case TaggerSuggestions(version=version, suggestions=suggestions):
             st.caption(f"Version `{version}`, Suggestions ranked by Score")
             for suggestion in suggestions:
                 st.progress(suggestion.score, text=f"**{suggestion.tag}** · {suggestion.score:.0%}")
-            if suggestions[0].score < LOW_SCORE:
+            if suggestions and suggestions[0].score < LOW_SCORE:
                 st.caption(
-                    "Low Scores: the Tagger is not confident. The Title may be ambiguous or "
-                    "off-topic; it always gets at least one Suggestion."
+                    "Low Scores: no Tag looks likely for this Title, which may be ambiguous or "
+                    "off-topic. A Title always gets at least one Suggestion."
                 )
         case TaggerNotAvailable():
             st.info(f"The {TAGGER_NAMES[tagger]} is not available on this deployment.", icon="ℹ️")
         case ApiUnreachable(reason=reason):
             st.error(
-                "The API cannot be reached right now. If it is hosted on a free service it may "
-                f"be waking up: try again in a minute.\n\nDetails: {reason}",
+                "No usable answer from the API right now. If it is hosted on a free service it "
+                f"may be waking up: try again in a minute.\n\nDetails: {reason}",
                 icon="🔌",
             )
 
 
 def _show_answers(answers: Mapping[str, Answer]) -> None:
-    with st.container(key="results"):
+    with st.container(key="answers"):
         invalid = next((a for a in answers.values() if isinstance(a, InvalidTitle)), None)
         if invalid is not None:  # the same reason for every Tagger: say it once
             st.warning(invalid.reason, icon="✏️")

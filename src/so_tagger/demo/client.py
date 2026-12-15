@@ -31,8 +31,11 @@ class Suggestion:
 
 
 @dataclass(frozen=True, slots=True)
-class SuggestionList:
-    """The Suggestions of one Tagger for the Title, ranked by descending Score."""
+class TaggerSuggestions:
+    """The Suggestion list of one Tagger for the Title, with the Tagger and its served version.
+
+    Suggestions are ranked by descending Score, as the API returns them.
+    """
 
     tagger: str
     version: str
@@ -71,7 +74,7 @@ class ApiUnreachable:
     reason: str
 
 
-Answer = SuggestionList | InvalidTitle | TaggerNotAvailable | ApiUnreachable
+Answer = TaggerSuggestions | InvalidTitle | TaggerNotAvailable | ApiUnreachable
 
 REQUEST_TIMEOUT_SECONDS: Final = 60.0
 """Long enough for a free hosted service to wake up before it answers."""
@@ -130,7 +133,7 @@ class DemoApiClient:
             if status_code == httpx.codes.SERVICE_UNAVAILABLE:
                 return TaggerNotAvailable(tagger)
             if status_code == httpx.codes.OK:
-                return SuggestionList(
+                return TaggerSuggestions(
                     tagger=str(body["tagger"]),
                     version=str(body["version"]),
                     suggestions=tuple(
