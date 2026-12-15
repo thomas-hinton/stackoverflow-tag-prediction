@@ -37,4 +37,5 @@ def streamlit_command(host: str, port: int) -> list[str]:
         # The page's constant docstrings are documentation, not content to display.
         "--runner.magicEnabled=false",
         "--client.toolbarMode=viewer",
+        "--server.fileWatcherType=none",
     ]

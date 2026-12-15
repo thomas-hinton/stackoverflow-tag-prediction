@@ -6,9 +6,9 @@ images. The conventions for branches, commits and pull requests are in the
 
 ## Running the checks
 
-Type checking covers the `docs-screenshots` and `report-charts` commands, so install the `docs`
-group first, as CI does:
-`uv sync --extra transformer --group docs`.
+Type checking covers the demo UI and the `docs-screenshots` and `report-charts` commands, so
+install the `demo` extra and the `docs` group first, as CI does:
+`uv sync --extra transformer --extra demo --group docs`.
 
 ```bash
 uv run ruff check .            # lint (notebooks included)
@@ -26,7 +26,7 @@ in a real browser (it needs the `docs` group and Chromium, see
 [Documentation screenshots](#documentation-screenshots)).
 
 CI runs the same commands on every pull request to `main` and on every push to `main`, and
-lints the `Dockerfile` with [hadolint](https://github.com/hadolint/hadolint) and the shell
+lints the `Dockerfile` and `Dockerfile.demo` with [hadolint](https://github.com/hadolint/hadolint) and the shell
 scripts with [ShellCheck](https://www.shellcheck.net/) (`shellcheck scripts/*.sh`, or
 `uvx --from shellcheck-py shellcheck scripts/*.sh` without a local install). It installs the
 `docs` group too, without a browser, so that the capture list and the server helper of
@@ -73,7 +73,10 @@ uv run --group docs docs-screenshots --check      # report PNGs no capture decla
 The command trains a small Linear tagger on the fixture dataset (a few seconds), serves the API
 on a free local port, captures each page in headless Chromium with fixed settings (viewport,
 scale 1, light theme, animations off), and writes optimised PNGs to `docs/images/screenshots/`.
-It fails, and deletes the image, if one exceeds 300 KB; it always stops the server. Swagger UI loads its scripts
+For a capture with `server = "demo"`, it also starts the Streamlit demo UI as a subprocess on
+another free port, pointed at that API: install the `demo` extra too (`uv run --extra demo
+--group docs docs-screenshots`). It fails, and deletes the image, if one exceeds 300 KB; it
+always stops the servers. Swagger UI loads its scripts
 from a CDN, so the command needs network access. Agents follow
 [`docs/agents/illustrations.md`](agents/illustrations.md).
 

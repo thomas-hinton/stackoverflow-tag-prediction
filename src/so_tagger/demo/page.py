@@ -95,7 +95,7 @@ def _show_answers(answers: Mapping[str, Answer]) -> None:
 def _show_status(status: ApiStatus | ApiUnreachable, api_url: str) -> None:
     if isinstance(status, ApiUnreachable):
         st.error(
-            f"The API at {api_url} cannot be reached: it may be stopped, or waking up. "
+            f"The API at `{api_url}` cannot be reached: it may be stopped, or waking up. "
             "Suggestions will be retried when you ask.",
             icon="🔌",
         )
@@ -105,7 +105,7 @@ def _show_status(status: ApiStatus | ApiUnreachable, api_url: str) -> None:
         for kind, version in status.versions.items()
         if kind in TAGGER_NAMES
     ]
-    st.caption(f"API at {api_url} · " + " · ".join(served))
+    st.caption(f"API `{api_url}` · " + " · ".join(served))
 
 
 def _footer() -> None:
