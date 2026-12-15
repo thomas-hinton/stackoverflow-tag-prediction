@@ -4,8 +4,6 @@ The Streamlit page only renders what this client returns, so every outcome a vie
 is checked here: no Streamlit and no browser are involved.
 """
 
-import socket
-
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -20,6 +18,7 @@ from so_tagger.demo.client import (
     check_health,
     suggest,
 )
+from so_tagger.screenshots.server import free_port
 from so_tagger.taggers import Tagger
 from tests.conftest import FIXTURE_SUPPORTED_TAGS, RELEASE_TAG
 
@@ -31,10 +30,7 @@ def api(released_linear_tagger: Tagger) -> TestClient:
 
 
 def closed_port_url() -> str:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    return f"http://127.0.0.1:{port}"
+    return f"http://127.0.0.1:{free_port()}"
 
 
 def test_a_title_gets_the_ranked_suggestion_list_with_the_tagger_and_its_version(

@@ -544,8 +544,11 @@ def demo(
     --api-url, and never loads a Tagger itself. Start the API first, with `docker compose up`
     or `so-tagger serve`.
     """
+    # The option defaults repeat SO_TAGGER_API_URL and the default URL of so_tagger.demo.client,
+    # which cannot be imported here: it needs the `demo` extra.
     try:
-        import streamlit  # noqa: F401  # only checks that the `demo` extra is installed
+        import httpx  # noqa: F401  # only checks that the `demo` extra is installed
+        import streamlit  # noqa: F401
     except ModuleNotFoundError as error:
         typer.echo(
             f"Error: the demo needs the 'demo' extra ({error.name} is missing): "

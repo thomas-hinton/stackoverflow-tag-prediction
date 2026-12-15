@@ -83,8 +83,8 @@ docker build -f demo.Dockerfile -t so-tagger-demo .
 docker run -p 8501:8501 -e SO_TAGGER_API_URL=http://host.docker.internal:8000 so-tagger-demo
 ```
 
-The build override builds the API image from the Release given by `RELEASE_TAG` and the demo
-image from the working tree.
+The build override builds the API image from the Release given by `RELEASE_TAG`, and the demo
+image from the working tree as `so-tagger-demo:dev`.
 
 ## Releases
 

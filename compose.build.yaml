@@ -8,10 +8,10 @@ services:
       context: .
       args:
         RELEASE_TAG: ${RELEASE_TAG}
+  # The demo holds no Tagger: it is built from the working tree, so it is labelled `dev`, not
+  # with RELEASE_TAG.
   demo:
-    image: so-tagger-demo:${RELEASE_TAG}
+    image: so-tagger-demo:dev
     build:
       context: .
       dockerfile: demo.Dockerfile
-      args:
-        RELEASE_TAG: ${RELEASE_TAG}

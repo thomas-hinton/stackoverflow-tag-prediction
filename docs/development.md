@@ -64,18 +64,19 @@ uv run --group docs playwright install chromium   # one-time browser download
 ```
 
 ```bash
-uv run --extra demo --group docs docs-screenshots              # regenerate every capture
+uv run --extra demo --group docs docs-screenshots          # regenerate every capture
 uv run --group docs docs-screenshots --only api-docs-suggest
-uv run --group docs docs-screenshots --list       # show the declared captures
-uv run --group docs docs-screenshots --check      # report PNGs no capture declares
+uv run --group docs docs-screenshots --list                # show the declared captures
+uv run --group docs docs-screenshots --check               # report PNGs no capture declares
 ```
 
 The command trains a small Linear tagger on the fixture dataset (a few seconds), serves the API
 on a free local port, starts the Streamlit demo on another free port pointed at that API when a
-capture targets it (`server = "demo"`, which needs the `demo` extra), captures each page in headless Chromium with fixed settings (viewport,
-scale 1, light theme, animations off), and writes optimised PNGs to `docs/images/screenshots/`.
-It fails, and deletes the image, if one exceeds 300 KB; it always stops the servers. Swagger UI loads its scripts
-from a CDN, so the command needs network access. Agents follow
+capture targets it (`server = "demo"`, which needs the `demo` extra), captures each page in
+headless Chromium with fixed settings (viewport, scale 1, light theme, animations off), and
+writes optimised PNGs to `docs/images/screenshots/`. It fails, and deletes the image, if one
+exceeds 300 KB; it always stops the servers. Swagger UI loads its scripts from a CDN, so the
+command needs network access. Agents follow
 [`docs/agents/illustrations.md`](agents/illustrations.md).
 
 ## Why required approvals are 0

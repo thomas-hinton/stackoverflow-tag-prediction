@@ -31,19 +31,19 @@ EXAMPLES = (
     ("Ambiguous", "Why does my loop never stop?"),
     ("Off-topic", "What is the best recipe for banana bread?"),
 )
-CHOICES = {
+TAGGER_CHOICES = {
     "Linear": ("linear",),
     "Transformer": ("transformer",),
     "Both": ("linear", "transformer"),
 }
-NAMES = {"linear": "Linear tagger", "transformer": "Transformer tagger"}
-# Below this top Score, the page reminds that a low Score means low confidence. (A bare string
-# here would be rendered on the page by Streamlit's "magic".)
+TAGGER_LABELS = {"linear": "Linear tagger", "transformer": "Transformer tagger"}
+# Below this top Score, the page says that no Supported tag clearly applies. (A bare string here
+# would be rendered on the page by Streamlit's "magic".)
 LOW_SCORE = 0.5
 
 
 @st.cache_resource
-def _client(base_url: str) -> httpx.Client:
+def _cached_api_client(base_url: str) -> httpx.Client:
     return api_client(base_url)
 
 
@@ -66,21 +66,29 @@ def _unreachable_message(error: ApiUnreachable) -> str:
     )
 
 
+def _unexpected_message(status_code: int) -> str:
+    return f"The API answered with an unexpected status ({status_code}). Try again later."
+
+
+def _not_available_message(tagger: str) -> str:
+    return f"The {TAGGER_LABELS[tagger]} is not available on this deployment."
+
+
 def _show_suggestions(result: SuggestionList) -> None:
     st.caption(f"Served version: `{result.version}`")
     for suggestion in result.suggestions:
         st.progress(suggestion.score, text=f"**{suggestion.tag}**: {suggestion.score:.0%}")
     if result.suggestions[0].score < LOW_SCORE:
         st.caption(
-            "Every Score is low: the Tagger is not confident. The Title may be off-topic "
-            "for StackOverflow."
+            "Every Score is low: no Supported tag clearly applies. The Title may be "
+            "off-topic for StackOverflow."
         )
 
 
 def _show_tagger(client: httpx.Client, health: Health, tagger: str, title: str) -> None:
-    st.subheader(NAMES[tagger])
+    st.subheader(TAGGER_LABELS[tagger])
     if not health.loaded(tagger):
-        st.info(f"The {NAMES[tagger]} is not available on this deployment.")
+        st.info(_not_available_message(tagger))
         return
     match suggest(client, title, tagger):
         case SuggestionList() as result:
@@ -88,11 +96,11 @@ def _show_tagger(client: httpx.Client, health: Health, tagger: str, title: str) 
         case InvalidTitle(reason=reason):
             st.warning(f"This Title cannot be tagged. {reason}")
         case TaggerUnavailable():
-            st.info(f"The {NAMES[tagger]} is not available on this deployment.")
+            st.info(_not_available_message(tagger))
         case ApiUnreachable() as error:
             st.error(_unreachable_message(error))
         case UnexpectedAnswer(status_code=code):
-            st.error(f"The API answered with an unexpected status ({code}). Try again later.")
+            st.error(_unexpected_message(code))
 
 
 def _show_results(client: httpx.Client, title: str, taggers: tuple[str, ...]) -> None:
@@ -103,7 +111,7 @@ def _show_results(client: httpx.Client, title: str, taggers: tuple[str, ...]) ->
                 st.error(_unreachable_message(error))
                 return
             case UnexpectedAnswer(status_code=code):
-                st.error(f"The API answered with an unexpected status ({code}). Try again later.")
+                st.error(_unexpected_message(code))
                 return
         for column, tagger in zip(st.columns(len(taggers)), taggers, strict=True):
             with column:
@@ -112,7 +120,7 @@ def _show_results(client: httpx.Client, title: str, taggers: tuple[str, ...]) ->
 
 def main() -> None:
     st.set_page_config(page_title="StackOverflow Tag Suggestions", page_icon="🏷️")
-    client = _client(os.environ.get(API_URL_ENV, DEFAULT_API_URL))
+    client = _cached_api_client(os.environ.get(API_URL_ENV, DEFAULT_API_URL))
 
     st.title("StackOverflow Tag Suggestions")
     st.write(
@@ -120,24 +128,24 @@ def main() -> None:
         "ranked by Score, the estimated probability that the Tag applies."
     )
 
-    kinds = {title: kind for kind, title in EXAMPLES}
+    example_labels = {title: label for label, title in EXAMPLES}
     st.pills(
         "Try an example: a clear Title, an ambiguous one, an off-topic one",
-        tuple(kinds),
+        tuple(example_labels),
         key="example",
-        format_func=lambda title: f"{kinds[title]}: {title}",
+        format_func=lambda title: f"{example_labels[title]}: {title}",
         on_change=_use_example,
     )
 
     title = st.text_input("Title", key="title", placeholder=f"e.g. {EXAMPLES[0][1]}")
-    choice = st.radio("Tagger", tuple(CHOICES), key="tagger", horizontal=True)
+    choice = st.radio("Tagger", tuple(TAGGER_CHOICES), key="tagger", horizontal=True)
     if st.button("Suggest Tags", type="primary", key="submit"):
         st.session_state["asked"] = title
 
     asked = st.session_state.get("asked")
     if asked is not None:
         with st.container(key="results"):
-            _show_results(client, asked, CHOICES[choice])
+            _show_results(client, asked, TAGGER_CHOICES[choice])
 
     st.divider()
     st.caption(
