@@ -15,9 +15,9 @@ from typing import Any, Final
 
 DEFAULT_CAPTURES_PATH = Path("docs/screenshots.toml")
 
-SERVERS: Final = ("api",)
-"""Servers a capture can target by path; `docs-screenshots` starts each on a fixture Tagger.
-The demo (#15) joins this list, and ``cli.SERVER_APPS``, once it exists."""
+SERVERS: Final = ("api", "demo")
+"""Servers a capture can target by path, in start order: `docs-screenshots` serves the API on a
+fixture Tagger, and the demo pointed at that API."""
 
 DEFAULT_SERVER: Final = "api"
 DEFAULT_VIEWPORT_WIDTH: Final = 1280

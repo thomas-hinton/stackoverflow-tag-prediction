@@ -1,18 +1,20 @@
 """The `docs-screenshots` command: regenerate the documentation screenshots.
 
 It trains a small Linear tagger on the fixture dataset, serves the API on it on a free local
-port, captures every declared page with headless Chromium, then optimises each PNG and fails
-when one exceeds ``MAX_IMAGE_BYTES``. Needs the `docs` dependency group and Chromium:
-``uv sync --group docs && uv run --group docs playwright install chromium``.
+port (and the demo pointed at that API when a capture targets it), captures every declared page
+with headless Chromium, then optimises each PNG and fails when one exceeds ``MAX_IMAGE_BYTES``.
+Needs the `docs` dependency group and Chromium:
+``uv sync --group docs && uv run --group docs playwright install chromium``; the demo captures
+also need the `demo` extra.
 """
 
+import importlib.util
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import ExitStack, contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from pathlib import Path
 from typing import Annotated, Final
 
 import typer
-from starlette.types import ASGIApp
 
 from so_tagger.api import create_app
 from so_tagger.config import ConfigError, load_config
@@ -20,12 +22,19 @@ from so_tagger.dataset import DatasetError, prepare_questions, read_raw_question
 from so_tagger.screenshots.browser import BrowserError, take_screenshots
 from so_tagger.screenshots.captures import (
     DEFAULT_CAPTURES_PATH,
+    SERVERS,
     Capture,
     CaptureError,
     load_captures,
 )
 from so_tagger.screenshots.images import ImageTooLargeError, optimise_png, orphan_images
-from so_tagger.screenshots.server import ServerError, running_server
+from so_tagger.screenshots.server import (
+    HOST,
+    ServerError,
+    free_port,
+    running_process,
+    running_server,
+)
 from so_tagger.split import SplitError, split_questions
 from so_tagger.taggers import Tagger, TaggerError, train_tagger
 
@@ -86,9 +95,9 @@ def main(
 ) -> None:
     """Regenerate the documentation screenshots declared in the capture list.
 
-    Starts the API on a Linear tagger trained on the fixture dataset, captures each page with
-    headless Chromium, optimises the PNGs and fails if one exceeds 300 KB. The server is always
-    stopped, even when a capture fails.
+    Starts the API on a Linear tagger trained on the fixture dataset (and the demo on that API
+    when a capture targets it), captures each page with headless Chromium, optimises the PNGs
+    and fails if one exceeds 300 KB. The servers are always stopped, even when a capture fails.
     """
     with _user_errors():
         captures = load_captures(captures_path)
@@ -139,14 +148,14 @@ def _select(captures: Sequence[Capture], only: Sequence[str] | None) -> list[Cap
 def _capture(
     captures: Sequence[Capture], output_dir: Path, dataset: Path, config: Path
 ) -> list[tuple[Path, int]]:
-    servers = {capture.server for capture in captures if capture.server is not None}
+    targeted = {capture.server for capture in captures if capture.server is not None}
+    needed = targeted | {need for server in targeted for need in SERVER_NEEDS.get(server, ())}
     with ExitStack() as stack:
-        base_urls = {
-            server: stack.enter_context(running_server(SERVER_APPS[server](dataset, config)))
-            for server in sorted(servers)
-        }
-        for server, base_url in base_urls.items():
-            typer.echo(f"Serving {server} at {base_url}")
+        base_urls: dict[str, str] = {}
+        for server in (server for server in SERVERS if server in needed):
+            starter = SERVER_STARTERS[server](dataset, config, base_urls)
+            base_urls[server] = stack.enter_context(starter)
+            typer.echo(f"Serving {server} at {base_urls[server]}")
         paths = take_screenshots(captures, base_urls, output_dir)
     written = [(path, optimise_png(path)) for path in paths]
     oversized = [(path, size) for path, size in written if size > MAX_IMAGE_BYTES]
@@ -162,13 +171,42 @@ def _capture(
     return written
 
 
-def _api_app(dataset: Path, config: Path) -> ASGIApp:
+ServerStarter = Callable[[Path, Path, Mapping[str, str]], AbstractContextManager[str]]
+"""Start a server from the fixture dataset, its config and the base URLs of the servers already
+running; the context manager yields the server's base URL and stops it on exit."""
+
+
+def _start_api(
+    dataset: Path, config: Path, base_urls: Mapping[str, str]
+) -> AbstractContextManager[str]:
     typer.echo(f"Training the fixture Linear tagger on {dataset}...")
-    return create_app({"linear": _fixture_tagger(dataset, config)})
+    return running_server(create_app({"linear": _fixture_tagger(dataset, config)}))
 
 
-SERVER_APPS: Final[Mapping[str, Callable[[Path, Path], ASGIApp]]] = {"api": _api_app}
-"""How to build each server of ``captures.SERVERS`` from the fixture dataset and config."""
+def _start_demo(
+    dataset: Path, config: Path, base_urls: Mapping[str, str]
+) -> AbstractContextManager[str]:
+    if importlib.util.find_spec("streamlit") is None:
+        raise ServerError(
+            "The demo captures need the 'demo' extra: "
+            "run `uv run --extra demo --group docs docs-screenshots`."
+        )
+    from so_tagger.demo.launcher import HEALTH_PATH, demo_command, demo_environment
+
+    port = free_port()
+    return running_process(
+        demo_command(host=HOST, port=port, headless=True),
+        env=demo_environment(base_urls["api"]),
+        base_url=f"http://{HOST}:{port}",
+        health_path=HEALTH_PATH,
+    )
+
+
+SERVER_STARTERS: Final[Mapping[str, ServerStarter]] = {"api": _start_api, "demo": _start_demo}
+"""How to start each server of ``captures.SERVERS``."""
+
+SERVER_NEEDS: Final[Mapping[str, tuple[str, ...]]] = {"demo": ("api",)}
+"""Servers that must run before another one: the demo calls the API."""
 
 
 def _fixture_tagger(dataset: Path, config_path: Path) -> Tagger:

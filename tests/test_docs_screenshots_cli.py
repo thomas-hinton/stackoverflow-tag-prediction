@@ -6,7 +6,7 @@ import pytest
 from typer.testing import CliRunner
 
 from so_tagger.screenshots.captures import SERVERS
-from so_tagger.screenshots.cli import MAX_IMAGE_BYTES, SERVER_APPS, app
+from so_tagger.screenshots.cli import MAX_IMAGE_BYTES, SERVER_NEEDS, SERVER_STARTERS, app
 
 runner = CliRunner()
 
@@ -42,7 +42,12 @@ def test_list_shows_every_declared_capture_and_its_target(captures_file: Path) -
 
 
 def test_every_server_a_capture_can_target_can_be_started() -> None:
-    assert set(SERVER_APPS) == set(SERVERS)
+    assert set(SERVER_STARTERS) == set(SERVERS)
+
+
+def test_a_server_only_needs_servers_started_before_it() -> None:
+    for server, needs in SERVER_NEEDS.items():
+        assert all(SERVERS.index(need) < SERVERS.index(server) for need in needs)
 
 
 def test_check_passes_when_every_png_is_declared(captures_file: Path, tmp_path: Path) -> None:

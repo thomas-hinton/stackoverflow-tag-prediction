@@ -440,7 +440,9 @@ model uses better than TF-IDF does.
 The project started as a proof of concept (a notebook and a Linear tagger trained on a laptop)
 and ended as a lifecycle that runs entirely on GitHub: every change is reviewed and tested,
 every Tagger is trained from a commit, gated on quality and released with its metrics, and the
-image that serves it is built from that Release.
+image that serves it is built from that Release. A small web demo, a Streamlit page that only
+calls the API, shows both Taggers side by side to someone without a terminal; it ships as a
+second image and a second Compose service next to the API.
 
 ```mermaid
 flowchart LR
@@ -458,8 +460,8 @@ flowchart LR
         gate -->|"one fails"| stop["no Release"]
     end
     subgraph cd ["Delivery"]
-        cdwf["CD workflow<br/>build, smoke test"] --> ghcr["GHCR image<br/>vX.Y.Z, latest"]
-        ghcr --> up["docker compose up"]
+        cdwf["CD workflow<br/>build, smoke test"] --> ghcr["GHCR images<br/>API and demo<br/>vX.Y.Z, latest"]
+        ghcr --> up["docker compose up<br/>API and demo UI"]
     end
     merge --> dispatch
     release --> cdwf
@@ -472,7 +474,8 @@ flowchart LR
 | Conventions: issue per change, branch naming, Conventional Commits, squash merge, protected `main` | [README, Contributing](../README.md#contributing) |
 | CI on every pull request and push to `main` | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) |
 | CT: train, evaluate, gate and release both Taggers | [`.github/workflows/ct.yml`](../.github/workflows/ct.yml) |
-| CD: build, smoke-test and push the image of a Release | [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) |
+| CD: build, smoke-test and push the API image and the demo image of a Release | [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) |
+| Demo: a Streamlit page, a thin client of the API, to show both Taggers without a terminal | [README, Demo](../README.md#demo), [`demo.Dockerfile`](../demo.Dockerfile) |
 | Releases, each with both Taggers and their metrics files | [Releases page](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases) |
 | Decisions | [ADR 0001](adr/0001-distilbert-fine-tuned-on-cpu.md) (DistilBERT on CPU), [ADR 0002](adr/0002-github-releases-for-model-artifacts.md) (Releases for Taggers), [ADR 0003](adr/0003-supported-tag-frequency-cutoff.md) (Supported tags), [ADR 0004](adr/0004-iteratively-stratified-frozen-split.md) (frozen split) |
 

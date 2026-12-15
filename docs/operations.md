@@ -1,7 +1,7 @@
 # Training, releasing and serving
 
 How the Taggers are trained, gated and released by the CT workflow, how a Release becomes the
-Docker image on GHCR, and how to run that image. The [README](../README.md) has the
+Docker images on GHCR, and how to run them. The [README](../README.md) has the
 quickstarts; this page has the details.
 
 ## Running the image
@@ -48,6 +48,43 @@ Hugging Face offline variables (`HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE`), so th
 never reaches the network at runtime, and runs `so-tagger serve` as a non-root user on port
 8000. It carries a `HEALTHCHECK` on `/health` and OCI labels for the source repository, the
 Release version and the commit.
+
+## Running the demo
+
+`docker compose up` starts a second service, `demo`: the [Streamlit demo UI](../README.md#demo),
+published on the host at <http://127.0.0.1:8501> (`SO_TAGGER_DEMO_PORT` changes the port). It
+starts once `api` is healthy and calls it by its service name (`SO_TAGGER_API_URL=http://api:8000`).
+Docker marks it healthy once Streamlit's own `/_stcore/health` answers 200, whatever the state
+of the API: the page itself reports an API that does not answer.
+
+Its image, `ghcr.io/thomas-hinton/stackoverflow-tag-prediction-demo`, is built from
+[`demo.Dockerfile`](../demo.Dockerfile). It holds the so-tagger package with the `demo` extra
+(Streamlit and httpx) and nothing else: no Tagger, no PyTorch. The API image never holds
+Streamlit or httpx. The demo image runs `so-tagger demo` as a non-root user, headless, on
+`0.0.0.0` and the port given by `SO_TAGGER_DEMO_PORT` (8501), and carries a `HEALTHCHECK` on
+`/_stcore/health`. Its runtime settings are the `demo` options of the CLI, set through their
+environment variables (README, [Demo](../README.md#demo)).
+
+Measured on an image built locally (Docker 29, WSL 2), next to the API built from `v1.0.0`:
+
+| Measure | Value |
+| --- | --- |
+| Image size | about 1.1 GB uncompressed: Streamlit with pandas and pyarrow, and the package's own dependencies (scikit-learn, SciPy) |
+| Memory at idle | about 55 MiB, about 65 MiB after a "Both" query |
+| Stop (`docker stop`) | under 1 s: Streamlit replaces `so-tagger demo` as the container's main process and gets the signal |
+
+The demo image is published by the CD workflow from the first Release that holds
+`demo.Dockerfile`. Until then `docker compose up` cannot pull it; build both images locally:
+
+```bash
+RELEASE_TAG=v1.0.0 docker compose -f compose.yaml -f compose.build.yaml up --build
+# or the demo alone, pointed at an API running on the host:
+docker build -f demo.Dockerfile -t so-tagger-demo .
+docker run -p 8501:8501 -e SO_TAGGER_API_URL=http://host.docker.internal:8000 so-tagger-demo
+```
+
+The build override builds the API image from the Release given by `RELEASE_TAG` and the demo
+image from the working tree.
 
 ## Releases
 
@@ -101,7 +138,11 @@ uv run --extra transformer so-tagger package --release-tag v0.3.0 --tagger trans
 The [CD workflow](../.github/workflows/cd.yml) builds the image of a Release, starts it, checks
 that `/health` answers 200 and lists both Taggers as loaded with the Release tag, and that
 `POST /suggest` returns at least one Suggestion from each Tagger, then pushes
-`ghcr.io/thomas-hinton/stackoverflow-tag-prediction` with the tags `vX.Y.Z` and `latest`. It
+`ghcr.io/thomas-hinton/stackoverflow-tag-prediction` with the tags `vX.Y.Z` and `latest`. A
+second job builds the demo image from the code of the same Release, checks that it starts as
+the non-root `demo` user and that `/_stcore/health` answers 200, then pushes
+`ghcr.io/thomas-hinton/stackoverflow-tag-prediction-demo` with the same two tags. A Release
+older than the demo has no `demo.Dockerfile`: that job then publishes nothing and says so. It
 runs:
 
 - on `release: published`, when a Release is published by hand;
@@ -111,8 +152,8 @@ runs:
   the default `GITHUB_TOKEN` triggers no `release` event, so the training workflow calls this
   one explicitly.
 
-The image is built from the code at the Release tag. Rebuilding an older Release moves `latest`
-back to it.
+Both images are built from the code at the Release tag. Rebuilding an older Release moves
+`latest` back to it.
 
 ### Manual release (fallback)
 
@@ -137,8 +178,8 @@ gh release create v0.3.0 dist/linear-tagger.tar.gz dist/linear-metrics.json \
 
 Publishing the Release starts the CD workflow; follow it with `gh run watch`. The workflow
 pushes the image with the repository's `GITHUB_TOKEN`, and the image's
-`org.opencontainers.image.source` label points at the repository. The GHCR package is therefore
-linked to the repository and inherits its public visibility: `docker compose up` pulls the
+`org.opencontainers.image.source` label points at the repository; so does the demo image's. Both
+GHCR packages are therefore linked to the repository and inherit its public visibility: `docker compose up` pulls the
 image without `docker login`, and no step on GHCR is needed. If the pull fails with
 `unauthorized` or `denied`, check the visibility in the package settings on GitHub.
 

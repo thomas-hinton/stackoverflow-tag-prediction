@@ -20,6 +20,12 @@ transformer = [
     "torch>=2.4",
     "transformers>=4.44",
 ]
+# The Streamlit demo UI, a thin client of the HTTP API. Kept out of the base install so that it
+# never reaches the API image; httpx is also in the dev group, for the tests.
+demo = [
+    "httpx>=0.27",
+    "streamlit>=1.40",
+]
 
 [project.scripts]
 so-tagger = "so_tagger.cli:app"

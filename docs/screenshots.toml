@@ -3,7 +3,8 @@
 #
 #   name      file name of the image (lowercase letters, digits and hyphens)
 #   url       a path on a project server ("/docs") or an absolute public URL ("https://...")
-#   server    the server a path targets: "api" (default); absent for an absolute URL
+#   server    the server a path targets: "api" (default) or "demo" (the Streamlit demo UI,
+#             pointed at the API; needs the demo extra); absent for an absolute URL
 #   viewport  { width = 1280, height = 800 } by default
 #   actions   run in order before capture: { fill = "<selector>", value = "<text>" },
 #             { click = "<selector>" }, { wait_for = "<selector>" }
@@ -23,6 +24,21 @@ actions = [
   { wait_for = "#operations-default-suggest_suggest_post .opblock-section-request-body .json-schema-2020-12-keyword--enum" },
   { click = "#operations-default-suggest_suggest_post .opblock-section-request-body .json-schema-2020-12-keyword--enum button.json-schema-2020-12-accordion" },
   { wait_for = "#operations-default-suggest_suggest_post .opblock-section-request-body .json-schema-2020-12-keyword--enum li:has-text('transformer')" },
+]
+
+# The README "Demo" section: the "Both" view after clicking the clear example Title. The fixture
+# API serves only the Linear tagger, as a light deployment does.
+[[capture]]
+name = "demo-both"
+server = "demo"
+url = "/"
+viewport = { width = 1280, height = 900 }
+actions = [
+  { wait_for = ".st-key-tagger label:has-text('Both')" },
+  { click = ".st-key-tagger label:has-text('Both')" },
+  { click = ".st-key-example button:has-text('How do I parse JSON in Python?')" },
+  { wait_for = ".st-key-results [data-testid='stProgress']" },
+  { wait_for = ".st-key-results :text('not available on this deployment')" },
 ]
 
 # Public GitHub pages shown in section 8 of the comparison report (docs/report.md).

@@ -9,8 +9,9 @@ Tags, each with its Score (the estimated probability that the Tag applies). Two 
 trained on historical tagged Questions and served side by side: the **Linear tagger** (TF-IDF
 and one-vs-rest logistic regression) is the assignment's **machine learning model**, and the
 **Transformer tagger** (DistilBERT fine-tuned on CPU) is its **deep learning model**. They are
-trained, gated on quality and released by GitHub Actions, and served by an HTTP API in a Docker
-image. The [comparison report](docs/report.md) compares them and justifies every choice.
+trained, gated on quality and released by GitHub Actions, served by an HTTP API in a Docker
+image, and shown in a small web [demo](#demo). The [comparison report](docs/report.md) compares
+them and justifies every choice.
 
 ## Quickstart with Docker
 
@@ -70,6 +71,50 @@ not running gets one message saying how to start it, and a non-zero exit. The sc
 base URL as its only argument, `http://127.0.0.1:8000` by default:
 `scripts/demo_api.sh http://127.0.0.1:8080` targets a non-default port, for instance
 `uv run so-tagger serve --port 8080`. It needs only `curl` and Python 3.
+
+## Demo
+
+A small web page shows the Taggers without a terminal: type a Title, or click one of the example
+Titles (a clear one, an ambiguous one, an off-topic one), pick the **Linear** tagger, the
+**Transformer** tagger or **Both** side by side, and see each Suggestion list with its Scores and
+the version that answered. It is a [Streamlit](https://streamlit.io/) app and a thin client of
+the API: it only calls `GET /health` and `POST /suggest`, and never loads a Tagger itself.
+
+![Streamlit demo page titled StackOverflow Tag Suggestions: the three example Titles as pills with
+the clear one selected, the Title field filled with "How do I parse JSON in Python?", the Tagger
+choice set to Both, then two columns: the Linear tagger with its served version dev and the Tag
+python at a 94% Score bar, and the Transformer tagger with a notice that it is not available on
+this deployment, above a footer linking the repository and the comparison
+report](docs/images/screenshots/demo-both.png)
+
+*The **Both** view after clicking the clear example: each column is one Tagger's Suggestions with its served version; here the Transformer tagger is not deployed, so its column says so instead.*
+
+With the API running (`docker compose up` or `uv run so-tagger serve`), start it from a clone:
+
+```bash
+uv run --extra demo so-tagger demo                 # opens http://127.0.0.1:8501
+uv run --extra demo so-tagger demo --api-url http://127.0.0.1:8080 --port 8502
+```
+
+`docker compose up` also starts it, as a second service `demo` at <http://127.0.0.1:8501>
+(`SO_TAGGER_DEMO_PORT` changes the host port), from the demo image published on GHCR with each
+Release. Until a Release publishes that image, build both images locally instead:
+`RELEASE_TAG=v1.0.0 docker compose -f compose.yaml -f compose.build.yaml up --build`.
+
+A Tagger the API has not loaded is shown as "not available on this deployment", and **Both**
+still shows the other one. An invalid Title, an API that is not running or still waking up get a
+short message, never a stack trace. A hosted API on a free plan can take up to a minute to wake
+up: the demo waits that long.
+
+| `demo` option | Environment variable | Default |
+| --- | --- | --- |
+| `--api-url` | `SO_TAGGER_API_URL` | `http://127.0.0.1:8000` |
+| `--host` | `SO_TAGGER_DEMO_HOST` | `127.0.0.1` |
+| `--port` | `SO_TAGGER_DEMO_PORT` | `8501` |
+| `--headless` | `SO_TAGGER_DEMO_HEADLESS` | off: a browser tab opens on start |
+
+Without the `demo` extra, `so-tagger demo` prints the command that installs it and exits with
+code 1.
 
 ## Quickstart with the CLI
 
@@ -163,7 +208,7 @@ job graph, the quality-gate floors, how to read a failed run and the manual fall
 - The **Python package** `so_tagger` (in `src/`) holds the whole pipeline behind the
   `so-tagger` command: data preparation and the frozen split, the two Taggers behind one Tagger
   contract, the shared Suggestion policy, evaluation and the quality gate, Release packaging,
-  the report tables and charts, and the HTTP API. A second command, `docs-screenshots`,
+  the report tables and charts, the HTTP API and the Streamlit demo. A second command, `docs-screenshots`,
   regenerates the documentation screenshots.
 - The **data** directory holds the raw dataset and the committed frozen split; trained Taggers
   go to `artifacts/` and metrics files to `metrics/`, neither committed.
@@ -174,8 +219,9 @@ job graph, the quality-gate floors, how to read a failed run and the manual fall
   guide, the development guide and the architecture decision records; the **notebooks**
   directory holds the data exploration; **scripts** holds the generators of the charts and
   measurements that the docs embed, and the live demo of the API.
-- The **Dockerfile** and **`compose.yaml`** build and run the image; the three workflows in
-  `.github/workflows/` are CI, CT and CD.
+- The **Dockerfile** and **`compose.yaml`** build and run the API image, and
+  **`demo.Dockerfile`** the demo image; the three workflows in `.github/workflows/` are CI, CT
+  and CD.
 
 ## Contributing
 

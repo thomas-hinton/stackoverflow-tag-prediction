@@ -1,8 +1,10 @@
-# Start the API from the image published on GHCR:
+# Start the API and the demo UI from the images published on GHCR:
 #   docker compose up
+# The demo is at http://127.0.0.1:8501 (SO_TAGGER_DEMO_PORT changes the host port). Until a
+# Release publishes the demo image, use the build override below instead.
 # Pick another Release than the latest one:
 #   SO_TAGGER_IMAGE_TAG=v0.3.0 docker compose up
-# Build the image locally from a Release instead of pulling it:
+# Build both images locally (the API from a Release) instead of pulling them:
 #   RELEASE_TAG=v0.3.0 docker compose -f compose.yaml -f compose.build.yaml up --build
 services:
   api:
@@ -29,4 +31,26 @@ services:
       interval: 30s
       timeout: 5s
       start_period: 60s
+      retries: 3
+
+  demo:
+    image: ghcr.io/thomas-hinton/stackoverflow-tag-prediction-demo:${SO_TAGGER_IMAGE_TAG:-latest}
+    ports:
+      - "${SO_TAGGER_DEMO_PORT:-8501}:8501"
+    restart: unless-stopped
+    environment:
+      # The demo calls the API by its service name, on the Compose network.
+      SO_TAGGER_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=4)"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
       retries: 3

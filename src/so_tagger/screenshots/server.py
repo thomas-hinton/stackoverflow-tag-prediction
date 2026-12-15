@@ -1,16 +1,18 @@
-"""Run an ASGI app on a free local port for the duration of a ``with`` block.
+"""Run a server on a free local port for the duration of a ``with`` block.
 
-`docs-screenshots` serves the API (and later the demo) in process, in a background thread, so
-that the browser can open it. The server is always stopped on leaving the block, whether the
-block succeeds, fails, or the server never turns healthy.
+`docs-screenshots` serves the API in process, in a background thread, and the demo as a child
+process (Streamlit runs its own server), so that the browser can open them. The server is
+always stopped on leaving the block, whether the block succeeds, fails, or the server never
+turns healthy.
 """
 
 import socket
+import subprocess
 import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 
 import uvicorn
@@ -47,7 +49,7 @@ def running_server(
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
     thread.start()
     try:
-        _wait_until_healthy(base_url, health_path, thread, startup_timeout)
+        _wait_until_healthy(base_url, health_path, thread.is_alive, startup_timeout)
         yield base_url
     finally:
         server.should_exit = True
@@ -55,14 +57,51 @@ def running_server(
         sock.close()
 
 
+def free_port() -> int:
+    """A port of ``127.0.0.1`` free right now, for a child process to listen on."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind((HOST, 0))
+        return int(sock.getsockname()[1])
+
+
+@contextmanager
+def running_process(
+    command: Sequence[str],
+    *,
+    base_url: str,
+    health_path: str,
+    env: Mapping[str, str] | None = None,
+    startup_timeout: float = 60.0,
+) -> Iterator[str]:
+    """Run ``command``, a server listening on ``base_url``, and yield that base URL.
+
+    The block runs once ``health_path`` answers 200; the process is then terminated (killed if
+    it does not stop in time). Raises ``ServerError`` when it exits early or does not turn
+    healthy within ``startup_timeout`` seconds.
+    """
+    process = subprocess.Popen(
+        command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
+    try:
+        _wait_until_healthy(base_url, health_path, lambda: process.poll() is None, startup_timeout)
+        yield base_url
+    finally:
+        process.terminate()
+        try:
+            process.wait(SHUTDOWN_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
 def _wait_until_healthy(
-    base_url: str, health_path: str, thread: threading.Thread, timeout: float
+    base_url: str, health_path: str, is_alive: Callable[[], bool], timeout: float
 ) -> None:
     url = f"{base_url}{health_path}"
     deadline = time.monotonic() + timeout
     last_answer = "no answer"
     while time.monotonic() < deadline:
-        if not thread.is_alive():
+        if not is_alive():
             raise ServerError(f"The server stopped before answering on {url}.")
         try:
             with urllib.request.urlopen(url, timeout=POLL_INTERVAL * 20) as response:

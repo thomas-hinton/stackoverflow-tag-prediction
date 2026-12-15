@@ -520,6 +520,46 @@ def serve(
 
 
 @app.command()
+def demo(
+    api_url: Annotated[
+        str,
+        typer.Option(envvar="SO_TAGGER_API_URL", help="Base URL of the running HTTP API."),
+    ] = "http://127.0.0.1:8000",
+    host: Annotated[
+        str, typer.Option(envvar="SO_TAGGER_DEMO_HOST", help="Interface the demo listens on.")
+    ] = "127.0.0.1",
+    port: Annotated[
+        int, typer.Option(envvar="SO_TAGGER_DEMO_PORT", help="Port the demo listens on.")
+    ] = 8501,
+    headless: Annotated[
+        bool,
+        typer.Option(
+            envvar="SO_TAGGER_DEMO_HEADLESS", help="Do not open the demo in a browser on start."
+        ),
+    ] = False,
+) -> None:
+    """Start the Streamlit demo UI against a running API (needs the `demo` extra).
+
+    The demo is a thin client of the API: it only calls GET /health and POST /suggest on
+    --api-url, and never loads a Tagger itself. Start the API first, with `docker compose up`
+    or `so-tagger serve`.
+    """
+    try:
+        import streamlit  # noqa: F401  # only checks that the `demo` extra is installed
+    except ModuleNotFoundError as error:
+        typer.echo(
+            f"Error: the demo needs the 'demo' extra ({error.name} is missing): "
+            "run `uv sync --extra demo`, or `uv run --extra demo so-tagger demo`.",
+            err=True,
+        )
+        raise typer.Exit(code=1) from error
+    from so_tagger.demo.launcher import run_demo
+
+    typer.echo(f"Demo at http://{host}:{port}, calling the API at {api_url}")
+    run_demo(api_url, host=host, port=port, headless=headless)
+
+
+@app.command()
 def suggest(
     title: Annotated[
         str,

@@ -1,10 +1,17 @@
-# Local build override: builds the image from the Release given by RELEASE_TAG instead of
-# pulling it from GHCR.
+# Local build override: builds the API image from the Release given by RELEASE_TAG, and the
+# demo image from the working tree, instead of pulling them from GHCR.
 #   RELEASE_TAG=v0.3.0 docker compose -f compose.yaml -f compose.build.yaml up --build
 services:
   api:
     image: so-tagger:${RELEASE_TAG:?set RELEASE_TAG to the Release to build, e.g. v0.3.0}
     build:
       context: .
+      args:
+        RELEASE_TAG: ${RELEASE_TAG}
+  demo:
+    image: so-tagger-demo:${RELEASE_TAG}
+    build:
+      context: .
+      dockerfile: demo.Dockerfile
       args:
         RELEASE_TAG: ${RELEASE_TAG}
