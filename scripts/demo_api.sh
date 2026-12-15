@@ -32,11 +32,24 @@ unreachable() {
 # call METHOD PATH [JSON_BODY]: sends the request, leaves the body in $body_file and prints the
 # HTTP status code.
 call() {
-  local args=(--silent --show-error --max-time 30 --output "${body_file}" --write-out '%{http_code}' -X "$1")
+  local args=(--silent --max-time 60 --output "${body_file}" --write-out '%{http_code}' -X "$1")
   if [[ $# -ge 3 ]]; then
     args+=(-H 'Content-Type: application/json' --data "$3")
   fi
-  curl "${args[@]}" "${base_url}$2" 2>/dev/null || unreachable
+  local code=0
+  curl "${args[@]}" "${base_url}$2" || code=$?
+  case "${code}" in
+    0) ;;
+    6 | 7) unreachable ;; # could not resolve the host, or could not connect
+    28)
+      echo "$1 $2 got no answer from ${base_url} within 60 seconds." >&2
+      exit 1
+      ;;
+    *)
+      echo "$1 $2 to ${base_url} failed (curl exit code ${code})." >&2
+      exit 1
+      ;;
+  esac
 }
 
 # Indents the JSON body; prints it as is if it is not JSON.
@@ -56,18 +69,28 @@ heading() {
 }
 
 heading "GET /health: which Taggers are loaded, their version and their number of Supported tags"
-call GET /health >/dev/null
+status="$(call GET /health)"
 print_body
+if [[ "${status}" == 503 ]]; then
+  # The API answers 503 on /health when the default (linear) Tagger is not loaded.
+  echo "GET /health answered 503: the linear tagger is not loaded on this server."
+fi
 
 for tagger in linear transformer; do
   for title in "${titles[@]}"; do
     heading "POST /suggest with the ${tagger} tagger: \"${title}\""
     request="$(python3 -c 'import json, sys; print(json.dumps({"title": sys.argv[1], "tagger": sys.argv[2]}))' "${title}" "${tagger}")"
     status="$(call POST /suggest "${request}")"
-    if [[ "${status}" == 503 ]]; then
-      echo "The ${tagger} tagger is not loaded on this server (503)."
-    else
-      print_body
-    fi
+    case "${status}" in
+      200) print_body ;;
+      # The API answers 503 for a Tagger that is not loaded.
+      503) echo "The ${tagger} tagger is not loaded on this server (503)." ;;
+      # Not expected with the built-in Titles: show the status and the body as is.
+      *)
+        echo "Unexpected HTTP ${status}; response body:"
+        cat "${body_file}"
+        echo
+        ;;
+    esac
   done
 done

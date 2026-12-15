@@ -1,4 +1,4 @@
-"""Seam: `scripts/demo_api.sh`, the live demo of the local API, run as the presenter runs it.
+"""Seam 7: `scripts/demo_api.sh`, the live demo of the local API, run as the presenter runs it.
 
 The script runs in a subprocess against the API served on a free local port (so never the
 default port) with fixture Taggers, or against a port nobody listens on.
@@ -11,6 +11,7 @@ from pathlib import Path
 from so_tagger.api import create_app
 from so_tagger.screenshots.server import running_server
 from so_tagger.taggers import Tagger
+from tests.conftest import RELEASE_TAG
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "demo_api.sh"
 
@@ -72,5 +73,18 @@ def test_with_both_released_taggers_each_answers_with_its_version_for_the_three_
     assert out.count('"loaded": true') == 2
     for tagger in ("linear", "transformer"):
         assert out.count(f'"tagger": "{tagger}"') == 3
-    assert out.count('"version": "v1.2.3"') == 2 + 6  # /health, then every Suggestion list
+    assert out.count(f'"version": "{RELEASE_TAG}"') == 2 + 6  # /health, then every Suggestion list
     assert out.count('"suggestions": [') == 6
+
+
+def test_without_any_tagger_health_says_the_linear_tagger_is_missing_and_the_demo_completes() -> (
+    None
+):
+    # GET /health answers 503 here, so wait on /docs instead.
+    with running_server(create_app({}), health_path="/docs") as base_url:
+        result = run_demo(base_url)
+
+    assert result.returncode == 0, result.stderr
+    out = result.stdout
+    assert "GET /health answered 503: the linear tagger is not loaded" in out
+    assert out.count("tagger is not loaded on this server (503)") == 6

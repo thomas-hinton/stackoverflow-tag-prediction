@@ -26,7 +26,9 @@ in a real browser (it needs the `docs` group and Chromium, see
 [Documentation screenshots](#documentation-screenshots)).
 
 CI runs the same commands on every pull request to `main` and on every push to `main`, and
-lints the `Dockerfile` with [hadolint](https://github.com/hadolint/hadolint). It installs the
+lints the `Dockerfile` with [hadolint](https://github.com/hadolint/hadolint) and the shell
+scripts with [ShellCheck](https://www.shellcheck.net/) (`shellcheck scripts/*.sh`, or
+`uvx --from shellcheck-py shellcheck scripts/*.sh` without a local install). It installs the
 `docs` group too, without a browser, so that the capture list and the server helper of
 `docs-screenshots` are type-checked and tested.
 
