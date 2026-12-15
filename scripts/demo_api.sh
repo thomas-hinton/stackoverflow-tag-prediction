@@ -68,8 +68,9 @@ heading() {
   printf '\n=== %s\n' "$1"
 }
 
-heading "GET /health: which Taggers are loaded, their version and their number of Supported tags"
+# Called before its heading, so that an unreachable API prints its message alone.
 status="$(call GET /health)"
+heading "GET /health: which Taggers are loaded, their version and their number of Supported tags"
 print_body
 if [[ "${status}" == 503 ]]; then
   # The API answers 503 on /health when the default (linear) Tagger is not loaded.

@@ -40,6 +40,7 @@ def test_an_unreachable_api_gets_one_clear_message_and_a_failing_exit() -> None:
     assert "docker compose up" in output
     assert "Traceback" not in output
     assert "curl:" not in output
+    assert "===" not in output  # no heading before the message: it is the only output
 
 
 def test_with_only_the_linear_tagger_the_transformer_is_not_loaded_and_the_demo_completes(
