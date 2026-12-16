@@ -69,5 +69,9 @@ _Avoid_: Threshold (alone), acceptance test
 ### Delivery
 
 **Release**:
-A GitHub Release tagged `vMAJOR.MINOR.PATCH` that carries, per Tagger, its archive and its Metrics file; the Docker image is built from one Release, and a Tagger's version is the tag of the Release it was packaged for.
+A GitHub Release tagged `vMAJOR.MINOR.PATCH` that carries, per Tagger, its archive and its Metrics file; the API images are built from one Release, and a Tagger's version is the tag of the Release it was packaged for.
 _Avoid_: Model version, build, deployment
+
+**Light image**:
+The variant of the API image that serves only the Linear tagger, without PyTorch, tagged `vX.Y.Z-linear`; the full image, tagged `vX.Y.Z`, serves both Taggers.
+_Avoid_: Slim image, lite image

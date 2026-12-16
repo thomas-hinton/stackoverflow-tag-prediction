@@ -181,8 +181,10 @@ Trained Taggers are not committed: they are published as GitHub Release assets, 
 metrics files ([ADR 0002](docs/adr/0002-github-releases-for-model-artifacts.md)). The
 [CT workflow](.github/workflows/ct.yml) trains both Taggers on GitHub-hosted runners, gates each
 one on its test micro-F1, publishes them together as one Release, and calls the
-[CD workflow](.github/workflows/cd.yml), which builds, smoke-tests and pushes the image of that
-Release to GHCR:
+[CD workflow](.github/workflows/cd.yml), which builds, smoke-tests and pushes the images of that
+Release to GHCR: the full API image (`vX.Y.Z`, `latest`), a light one serving only the Linear
+tagger for hosts with 512 MB of memory (`vX.Y.Z-linear`, `latest-linear`, see
+[operations](docs/operations.md#the-light-image)) and the demo image:
 
 ```bash
 gh workflow run ct.yml -f version=1.2.0                  # train, gate, release v1.2.0, build its images
