@@ -31,11 +31,11 @@ curl -s -X POST http://127.0.0.1:8000/suggest \
 ```
 
 ```json
-{"tagger":"linear","version":"v1.0.0","suggestions":[{"tag":"python","score":0.9997604176231566},{"tag":"json","score":0.990281053219304}]}
+{"tagger":"linear","version":"v1.1.0","suggestions":[{"tag":"python","score":0.9997604176231566},{"tag":"json","score":0.990281053219304}]}
 ```
 
 Add `"tagger": "transformer"` to the body to ask the Transformer tagger. The interactive API
-documentation is at <http://127.0.0.1:8000/docs>. `SO_TAGGER_IMAGE_TAG=v1.0.0 docker compose up`
+documentation is at <http://127.0.0.1:8000/docs>. `SO_TAGGER_IMAGE_TAG=v1.1.0 docker compose up`
 pins a Release; the other settings, the image's measurements and how to build it yourself are
 in [docs/operations.md](docs/operations.md#running-the-image).
 
@@ -74,11 +74,6 @@ starts the demo next to the API on <http://127.0.0.1:8501> (`SO_TAGGER_DEMO_PORT
 host port); its image holds no Tagger and no PyTorch
 ([docs/operations.md](docs/operations.md#the-demo-image)).
 
-> The demo image is published on GHCR from the first Release after v1.0.0. Until then,
-> `docker compose up` cannot pull it: build both images locally instead,
-> `RELEASE_TAG=v1.0.0 docker compose -f compose.yaml -f compose.build.yaml up --build`, or start
-> the API alone with `docker compose up api`.
-
 ## Live demo in a terminal
 
 To show the API working in a terminal, start it in a first terminal, then run the demo script
@@ -99,7 +94,7 @@ and its JSON is indented:
 === POST /suggest with the linear tagger: "How do I parse JSON in Python?"
 {
   "tagger": "linear",
-  "version": "v1.0.0",
+  "version": "v1.1.0",
   "suggestions": [
     {
       "tag": "python",
@@ -190,8 +185,8 @@ one on its test micro-F1, publishes them together as one Release, and calls the
 Release to GHCR:
 
 ```bash
-gh workflow run ct.yml -f version=1.1.0                  # train, gate, release v1.1.0, build its images
-gh workflow run ct.yml -f version=1.1.0 -f dry_run=true  # everything except the Release and the image
+gh workflow run ct.yml -f version=1.2.0                  # train, gate, release v1.2.0, build its images
+gh workflow run ct.yml -f version=1.2.0 -f dry_run=true  # everything except the Release and the image
 gh run watch
 ```
 
