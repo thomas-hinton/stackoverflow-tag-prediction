@@ -137,10 +137,17 @@ that `/health` answers 200 and lists both Taggers as loaded with the Release tag
 `ghcr.io/thomas-hinton/stackoverflow-tag-prediction` with the tags `vX.Y.Z` and `latest`. A
 second job builds the [demo image](#the-demo-image) from the same Release's code, checks that it
 starts (`/_stcore/health` answers 200), runs as a non-root user and holds no PyTorch, then pushes
-`ghcr.io/thomas-hinton/stackoverflow-tag-prediction-demo` with the same tags. A new GHCR package
-is private: after the first push, make the `-demo` package public in its package settings, like
-the API package, so that `docker compose up` can pull it without logging in. The workflow
-runs:
+`ghcr.io/thomas-hinton/stackoverflow-tag-prediction-demo` with the same tags.
+
+Both jobs push with the repository's `GITHUB_TOKEN`, and both images carry an
+`org.opencontainers.image.source` label that points at the repository. Each GHCR package is
+therefore linked to the repository and inherits its public visibility: `docker compose up` pulls
+both images without `docker login`, and no setting needs to change on GHCR. After the first
+Release that pushes the `-demo` package, confirm that this package is public: an anonymous
+`docker pull` of it must succeed. If a pull fails with `unauthorized` or `denied`, check the
+visibility in the package settings on GitHub.
+
+The workflow runs:
 
 - on `release: published`, when a Release is published by hand;
 - on `workflow_dispatch` with a `release_tag` input, to rebuild the image of an existing Release
@@ -150,8 +157,8 @@ runs:
   one explicitly.
 
 Both images are built from the code at the Release tag. Rebuilding an older Release moves
-`latest` back to it; a Release older than the demo has no `Dockerfile.demo`, so its demo job
-fails while its API image is still pushed.
+`latest` back to it. A Release older than the demo has no `Dockerfile.demo`: its demo job writes
+a notice, builds and pushes nothing, and ends green, while its API image is pushed as usual.
 
 ### Manual release (fallback)
 
@@ -174,12 +181,8 @@ gh release create v0.3.0 dist/linear-tagger.tar.gz dist/linear-metrics.json \
   --target main --prerelease --title v0.3.0 --notes-file release-notes.md
 ```
 
-Publishing the Release starts the CD workflow; follow it with `gh run watch`. The workflow
-pushes the image with the repository's `GITHUB_TOKEN`, and the image's
-`org.opencontainers.image.source` label points at the repository. The GHCR package is therefore
-linked to the repository and inherits its public visibility: `docker compose up` pulls the
-image without `docker login`, and no step on GHCR is needed. If the pull fails with
-`unauthorized` or `denied`, check the visibility in the package settings on GitHub.
+Publishing the Release starts the [CD workflow](#continuous-delivery), which pushes both images
+to GHCR; follow it with `gh run watch`.
 
 ## Training and releasing
 
