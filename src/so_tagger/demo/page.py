@@ -58,6 +58,12 @@ def _ask() -> None:
     st.session_state.ask = True
 
 
+def _ask_again() -> None:
+    """Asks the new Tagger choice for the current Title; asks nothing before the first question."""
+    if "answers" in st.session_state:
+        _ask()
+
+
 def _show_answer(tagger: str, answer: Answer) -> None:
     st.subheader(TAGGER_NAMES[tagger])
     match answer:
@@ -136,7 +142,7 @@ def main() -> None:
         placeholder="e.g. How do I parse JSON in Python?",
         on_change=_ask,
     )
-    choice = st.radio("Tagger", list(CHOICES), horizontal=True, key="tagger")
+    choice = st.radio("Tagger", list(CHOICES), horizontal=True, key="tagger", on_change=_ask_again)
     st.button("Suggest Tags", type="primary", on_click=_ask)
 
     st.caption("Or try an example:")
