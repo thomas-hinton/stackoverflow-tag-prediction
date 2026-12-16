@@ -1,7 +1,7 @@
 # Training, releasing and serving
 
 How the Taggers are trained, gated and released by the CT workflow, how a Release becomes the
-Docker images on GHCR (the API and the demo UI), and how to run them. The [README](../README.md) has the
+Docker images on GHCR (the full API, the light API and the demo UI), and how to run them. The [README](../README.md) has the
 quickstarts; this page has the details.
 
 ## Running the image
@@ -50,6 +50,48 @@ never reaches the network at runtime, and runs `so-tagger serve` as a non-root u
 8000. It carries a `HEALTHCHECK` on `/health` and OCI labels for the source repository, the
 Release version and the commit.
 
+## The light image
+
+The same Dockerfile builds two variants of the API image, selected by the `TAGGERS` build
+argument:
+
+| Variant | Build argument | Tags on GHCR | Taggers | Use it |
+| --- | --- | --- | --- | --- |
+| Full (default) | `TAGGERS=both`, or none | `vX.Y.Z`, `latest` | Linear and Transformer | Wherever 1 GiB of memory is available: `docker compose up`, a server, a paid instance. |
+| Light | `TAGGERS=linear` | `vX.Y.Z-linear`, `latest-linear` | Linear only | On a small host, such as a free [Render](https://render.com/pricing) instance (512 MB of memory), or wherever the Transformer tagger is not needed. |
+
+Both variants are pushed to the same GHCR package,
+`ghcr.io/thomas-hinton/stackoverflow-tag-prediction`. The light image installs neither the
+`transformer` extra nor PyTorch (the build fails if torch or transformers slips in) and downloads
+only `linear-tagger.tar.gz` from the Release. Its API is unchanged: `GET /health` answers 200
+with the Linear tagger loaded and the Transformer tagger reported as not loaded, and
+`POST /suggest` answers 503 for the Transformer tagger, as for any Tagger that is missing. Any
+other value of `TAGGERS` fails the build with `TAGGERS must be 'both' or 'linear'`.
+
+```bash
+docker run --rm -p 8000:8000 ghcr.io/thomas-hinton/stackoverflow-tag-prediction:latest-linear
+# or, built locally:
+docker build --build-arg RELEASE_TAG=v1.1.0 --build-arg TAGGERS=linear -t so-tagger:v1.1.0-linear .
+```
+
+Measured on the light image built locally from the `v1.1.0` Tagger archives, on the same
+machine as the full image above; the full image's column repeats the figures of the previous
+section (sizes checked again on the `v1.1.0` image):
+
+| Measure | Light image | Full image |
+| --- | --- | --- |
+| Image size, unpacked | 0.39 GB | 1.53 GB |
+| Image size, to download (compressed layers) | about 0.13 GB | about 0.61 GB |
+| Memory at idle, Linear tagger loaded | about 128 MiB | about 360 MiB (both Taggers) |
+| Memory after 200 sequential requests | about 129 MiB | about 420 MiB |
+| Memory peak, 16 concurrent clients, 3,200 requests | about 137 MiB | about 400 MiB |
+| Cold start (`docker run` to `/health` answering 200) | about 6 s | about 7.4 s |
+| Latency per request, alone (Linear) | about 20 ms | about 20 ms |
+
+The light image fits **Render's free plan**: its memory stays under 140 MiB, which leaves
+more than 370 MB of headroom under the 512 MB limit. The full image does not fit there, since
+its memory at idle alone is about 360 MiB and PyTorch needs more headroom for bursts.
+
 ## The demo image
 
 [`compose.yaml`](../compose.yaml) runs a second service, `demo`: the Streamlit demo UI, a thin
@@ -96,18 +138,25 @@ flowchart TD
     subgraph cdWorkflow ["CD workflow"]
         build["Build image<br/>RELEASE_TAG=vX.Y.Z"] --> smoke["Smoke test<br/>/health lists both Taggers<br/>POST /suggest with each"]
         smoke --> push["Push to GHCR<br/>vX.Y.Z and latest"]
+        buildLight["Build light image<br/>TAGGERS=linear"] --> smokeLight["Smoke test<br/>/health: Linear loaded only<br/>Transformer: 503"]
+        smokeLight --> pushLight["Push to GHCR<br/>vX.Y.Z-linear and latest-linear"]
     end
     release --> onRelease(["release: published"])
     onRelease --> build
+    onRelease --> buildLight
     onDispatch(["workflow_dispatch"]) --> build
+    onDispatch --> buildLight
     onCall(["workflow_call<br/>(training workflow)"]) --> build
+    onCall --> buildLight
     release -. "both Tagger archives downloaded at build time" .-> build
+    release -. "Linear tagger archive only" .-> buildLight
     push --> up["docker compose up<br/>serves Suggestions"]
 ```
 
-*Look at the dashed arrow: the image never contains a Tagger from the repository; whichever of
-the three triggers starts the CD workflow, the build downloads both Tagger archives from the
-Release.*
+*Look at the dashed arrows: no image contains a Tagger from the repository; whichever of the
+three triggers starts the CD workflow (each starts both builds; the demo image is left out),
+the full build downloads both Tagger archives from the Release, the light build only the
+Linear one.*
 
 ### Release asset convention
 
@@ -116,7 +165,8 @@ Release.*
   - `<kind>-tagger.tar.gz`: the Tagger directory, its files at the archive root;
   - `<kind>-metrics.json`: the [metrics file](metrics.md) of that Tagger on the test split.
 
-  The Docker image needs both `linear-tagger.tar.gz` and `transformer-tagger.tar.gz`.
+  The full Docker image needs both `linear-tagger.tar.gz` and `transformer-tagger.tar.gz`; the
+  [light image](#the-light-image) needs only `linear-tagger.tar.gz`.
 
 `package` builds these assets from a Tagger directory. It writes the Release tag into the
 archived `metadata.json` as the Tagger's `version`, which `/health` and `/suggest` report; the
@@ -136,14 +186,20 @@ The [CD workflow](../.github/workflows/cd.yml) builds the image of a Release, st
 that `/health` answers 200 and lists both Taggers as loaded with the Release tag, and that
 `POST /suggest` returns at least one Suggestion from each Tagger, then pushes
 `ghcr.io/thomas-hinton/stackoverflow-tag-prediction` with the tags `vX.Y.Z` and `latest`. A
-second job builds the [demo image](#the-demo-image) from the same Release's code, checks that it
+second job builds the [light image](#the-light-image) from the same Release's code with
+`TAGGERS=linear`, checks that `/health` answers 200 with the Linear tagger loaded at the
+Release tag and the Transformer tagger not loaded, that `POST /suggest` answers for the Linear
+tagger and 503 for the Transformer tagger, that it runs as the non-root user and holds neither
+PyTorch, transformers nor Streamlit, then pushes it to the same package with the tags
+`vX.Y.Z-linear` and `latest-linear`. A third job builds the [demo image](#the-demo-image) from
+the same Release's code, checks that it
 starts (`/_stcore/health` answers 200), runs as a non-root user and holds no PyTorch, then pushes
 `ghcr.io/thomas-hinton/stackoverflow-tag-prediction-demo` with the same tags.
 
-Both jobs push with the repository's `GITHUB_TOKEN`, and both images carry an
+Every job pushes with the repository's `GITHUB_TOKEN`, and every image carries an
 `org.opencontainers.image.source` label that points at the repository. Each GHCR package is
 therefore linked to the repository and inherits its public visibility: `docker compose up` pulls
-both images without `docker login`, and no setting needs to change on GHCR. After the first
+the images without `docker login`, and no setting needs to change on GHCR. After the first
 Release that pushes the `-demo` package, confirm that this package is public: an anonymous
 `docker pull` of it must succeed. If a pull fails with `unauthorized` or `denied`, check the
 visibility in the package settings on GitHub.
@@ -157,9 +213,12 @@ The workflow runs:
   the default `GITHUB_TOKEN` triggers no `release` event, so the training workflow calls this
   one explicitly.
 
-Both images are built from the code at the Release tag. Rebuilding an older Release moves
-`latest` back to it. A Release older than the demo has no `Dockerfile.demo`: its demo job writes
-a notice, builds and pushes nothing, and ends green, while its API image is pushed as usual.
+Every image is built from the code at the Release tag, and each job's summary lists the tags it
+pushed. Rebuilding an older Release moves `latest` (and `latest-linear`, when it has a light
+image) back to it. A Release older than the demo has no `Dockerfile.demo`, and one older than
+the light image has a Dockerfile without the `TAGGERS` build argument: the job for that image
+writes a notice, builds and pushes nothing, and ends green, while the full API image is pushed
+as usual.
 
 ### Manual release (fallback)
 
@@ -182,7 +241,7 @@ gh release create v0.3.0 dist/linear-tagger.tar.gz dist/linear-metrics.json \
   --target main --prerelease --title v0.3.0 --notes-file release-notes.md
 ```
 
-Publishing the Release starts the [CD workflow](#continuous-delivery), which pushes both images
+Publishing the Release starts the [CD workflow](#continuous-delivery), which pushes the images
 to GHCR; follow it with `gh run watch`.
 
 ## Training and releasing
@@ -245,7 +304,8 @@ passed their gate, and the image is built only from a published Release.*
    the dataset sizes, the commit and a link to the run) and, unless the run is a dry run,
    creates the Release from `main` with the four assets.
 4. **deliver** calls the [CD workflow](#continuous-delivery), which builds, smoke-tests and
-   pushes the image `vX.Y.Z` and `latest` to GHCR.
+   pushes the full image (`vX.Y.Z`, `latest`) and the light image (`vX.Y.Z-linear`,
+   `latest-linear`) to GHCR.
 5. **summary** always runs last: its job summary shows both Taggers' headline metrics, their
    gate results and the Release link.
 

@@ -6,6 +6,7 @@ without the `transformer` extra.
 
 import json
 import logging
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, get_args
@@ -373,6 +374,37 @@ def test_serve_loads_both_taggers_and_sets_the_torch_threads_from_the_environmen
     taggers = client.get("/health").json()["taggers"]
     assert taggers["linear"]["loaded"] and taggers["transformer"]["loaded"]
     assert suggest(client, {"title": TITLE, "tagger": "transformer"})["tagger"] == "transformer"
+
+
+def test_serve_runs_the_linear_tagger_alone_without_pytorch_installed(
+    released_linear_tagger: Tagger, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The light image: no transformer extra, no Transformer tagger, the image's thread setting."""
+    released_linear_tagger.save(tmp_path / "linear")
+    for module in ("torch", "transformers"):
+        monkeypatch.setitem(sys.modules, module, None)  # makes `import <module>` fail
+    served: dict[str, Any] = {}
+    monkeypatch.setattr("so_tagger.cli.uvicorn.run", lambda app, host, port: served.update(app=app))
+
+    result = CliRunner().invoke(
+        cli_app,
+        ["serve"],
+        env={
+            "SO_TAGGER_LINEAR_DIR": str(tmp_path / "linear"),
+            "SO_TAGGER_TRANSFORMER_DIR": str(tmp_path / "transformer"),
+            "SO_TAGGER_TORCH_THREADS": "2",
+        },
+    )
+
+    assert result.exit_code == 0, result.output
+    client = TestClient(served["app"])
+    health = client.get("/health")
+    assert health.status_code == 200
+    taggers = health.json()["taggers"]
+    assert taggers["linear"]["loaded"] is True
+    assert taggers["transformer"]["loaded"] is False
+    assert suggest(client, {"title": TITLE, "tagger": "linear"})["tagger"] == "linear"
+    suggest(client, {"title": TITLE, "tagger": "transformer"}, expected_status=503)
 
 
 def test_serve_starts_without_a_tagger_and_reports_it_unhealthy(
