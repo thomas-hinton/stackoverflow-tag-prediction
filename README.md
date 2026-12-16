@@ -77,8 +77,8 @@ host port); its image holds no Tagger and no PyTorch
 ## Deployment
 
 The demo can be hosted for free on [Render](https://render.com): the
-[`render.yaml`](render.yaml) Blueprint declares the light API (Linear tagger only) and the demo
-UI as two free web services pulled from GHCR, and
+[`render.yaml`](render.yaml) Blueprint declares the light image of the API (Linear tagger only) and
+the demo UI as two free web services pulled from GHCR, and
 [Deploying on Render](docs/operations.md#deploying-on-render) walks through it step by step,
 with the free plan's limits and troubleshooting.
 
@@ -223,7 +223,7 @@ job graph, the quality-gate floors, how to read a failed run and the manual fall
 - The **Python package** also holds the **demo UI** (`so_tagger.demo`): a client of the API and
   the Streamlit page that renders its answers.
 - The **Dockerfile** and **`Dockerfile.demo`** build the API image and the demo image;
-  **`compose.yaml`** runs both, and the **`render.yaml`** Blueprint deploys them on Render. The three workflows in `.github/workflows/` are CI, CT and CD.
+  **`compose.yaml`** runs both; **`render.yaml`** deploys them on Render. The three workflows in `.github/workflows/` are CI, CT and CD.
 
 ## Contributing
 

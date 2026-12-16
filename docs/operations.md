@@ -156,8 +156,8 @@ key of the Blueprint was checked against Render's documentation:
   `SO_TAGGER_API_URL` is therefore declared with `sync: false`, and Render asks for its value
   when the Blueprint is created (and only then).
 
-`tests/test_render_blueprint.py` checks the Blueprint against the images: names and tags, ports
-and health check paths.
+`tests/test_render_blueprint.py` checks the Blueprint against the images: the service names,
+the image names and tags, and the ports and health check paths read from each Dockerfile.
 
 ### 1. Prerequisites
 
@@ -199,16 +199,17 @@ by URL later.
 ### 4. Wait for both services to go live
 
 Each service's page in the dashboard shows its status: **Deploy in progress**, then **Live**
-once its health check answers 200. Pulling the images and starting them takes a few minutes.
+once its health check answers with a 2xx or 3xx status (`/health` answers 200). Pulling the
+images and starting them takes a few minutes.
 
 - **Logs** (left menu of the service) streams the container's output: the API logs
-  `Loaded the linear Tagger from /app/taggers/linear.`, a warning that there is no transformer
-  Tagger (expected with the light image), then Uvicorn listening on port 8000; the demo logs
+  `Loaded the linear Tagger from /app/taggers/linear.`, a warning that the Transformer tagger is
+  not loaded (expected with the light image), then Uvicorn listening on port 8000; the demo logs
   Streamlit's start.
 - **Events** lists each deploy and why it failed, if it did.
 - The service's URL is shown under its name. Copy the API's: if it is not
   `https://so-tagger-api.onrender.com`, open `so-tagger-demo` > **Environment**, set
-  `SO_TAGGER_API_URL` to the real URL and **Save, rebuild, and deploy**.
+  `SO_TAGGER_API_URL` to the real URL, save, and let Render redeploy the demo.
 
 Check the API on its own:
 
@@ -249,9 +250,9 @@ A new Release moves `latest-linear` and `latest` on GHCR, but an image-backed se
 redeploys on its own** when its tag moves. On each service (the API first), choose **Manual
 Deploy > Deploy latest reference**: Render pulls the image again on every deploy. Each service
 also has a **Deploy Hook** URL under **Settings**; a `POST` to it starts the same deploy, for
-example from a script. Changes to `render.yaml` on `main` are synced by Render, which redeploys
-the affected services; a `sync: false` value is never asked again, so change it in
-**Environment**.
+example from a script. When the Blueprint's auto sync is on (the default),
+Render applies changes to `render.yaml` on `main` to the services; a `sync: false` value is
+never asked again, so change it in **Environment**.
 
 ### 8. Troubleshooting
 
@@ -259,7 +260,7 @@ the affected services; a `sync: false` value is never asked again, so change it 
 | --- | --- |
 | Deploy fails with "No open ports detected" or a port scan timeout | `PORT` and the image's port variable disagree, or one was edited in **Environment**. Set both back to 8000 (API) or 8501 (demo), as in `render.yaml`. |
 | Deploy fails while pulling the image (unauthorized, or not found) | The GHCR package is private, or the tag does not exist yet (`latest-linear` needs a Release cut after v1.1.0). See step 1. |
-| Health check failing; the deploy is cancelled after 15 minutes | Read **Logs**. For the API, `/health` answers 503 until the Linear tagger is loaded: a missing or unreadable Tagger is logged at start. For the demo, `/_stcore/health` fails only if Streamlit did not start. |
+| Health check failing; the deploy is cancelled after 15 minutes | Read **Logs**. For the API, a missing Linear tagger is logged as a warning at start, and `/health` then answers 503 for as long as the service runs; a broken Tagger stops the process with an error before the server listens. Either way the image is not a light image built from a Release: check the tag. For the demo, `/_stcore/health` fails only if Streamlit did not start. |
 | The demo says the API at `…` cannot be reached | `SO_TAGGER_API_URL` is wrong (it must be the API's `https://….onrender.com` URL, without a path), or the API is not live, or it is still waking up. Check `curl https://<api>/health`, fix the variable in **Environment**, or try again a minute later. |
 | Both services suspended | The workspace used its 750 free hours: they come back at the start of the next month. |
 
