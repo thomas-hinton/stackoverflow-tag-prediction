@@ -10,7 +10,8 @@ trained on historical tagged Questions and served side by side: the **Linear tag
 and one-vs-rest logistic regression) is the assignment's **machine learning model**, and the
 **Transformer tagger** (DistilBERT fine-tuned on CPU) is its **deep learning model**. They are
 trained, gated on quality and released by GitHub Actions, and served by an HTTP API in a Docker
-image. The [comparison report](docs/report.md) compares them and justifies every choice.
+image. A [Streamlit demo UI](#demo) shows them side by side in the browser. The
+[comparison report](docs/report.md) compares them and justifies every choice.
 
 ## Quickstart with Docker
 
@@ -18,7 +19,7 @@ On a machine with only Docker, from a clone of the repository (or with just
 [`compose.yaml`](compose.yaml)):
 
 ```bash
-docker compose up        # pulls ghcr.io/thomas-hinton/stackoverflow-tag-prediction:latest
+docker compose up        # pulls the API and demo images from ghcr.io (see Demo below)
 ```
 
 In another terminal:
@@ -38,7 +39,47 @@ documentation is at <http://127.0.0.1:8000/docs>. `SO_TAGGER_IMAGE_TAG=v1.0.0 do
 pins a Release; the other settings, the image's measurements and how to build it yourself are
 in [docs/operations.md](docs/operations.md#running-the-image).
 
-## Live demo
+## Demo
+
+A small Streamlit page lets anyone try the Taggers in the browser, without a terminal: type a
+Title or click an example (a clear one, an ambiguous one and an off-topic one), pick the
+**Linear** tagger, the **Transformer** tagger or **Both**, and read each Suggestion list with
+its Scores and the served version. It is a thin client of the API: it calls only `GET /health`
+and `POST /suggest` and never loads a Tagger. A Tagger missing from the deployment is shown as
+"not available" while the other still answers; an invalid Title, or an API that is down or
+still waking up, gets a plain message.
+
+![Streamlit demo page titled StackOverflow Tag Suggestions in the Both view: the API status line,
+the Title "How do I parse JSON in Python?" entered from the clear example, the Linear, Transformer
+and Both radio with Both selected, the Suggest Tags button and three example buttons (clear,
+ambiguous, off-topic); below, two columns side by side, the Linear tagger column showing version
+dev and the Tag python with a 94% Score bar, the Transformer tagger column showing an info box
+"The Transformer tagger is not available on this deployment."; a footer maps the Linear tagger to
+the machine learning model and the Transformer tagger to the deep learning model, with links to
+the repository and the comparison
+report](docs/images/screenshots/demo-both.png)
+
+*The **Both** view: the two Taggers answer side by side, and a Tagger missing from the deployment (here the Transformer tagger) degrades to a notice while the Linear tagger still suggests `python` at 94%.*
+
+With the API running (`uv run so-tagger serve`, or `docker compose up`), from a clone:
+
+```bash
+uv run --extra demo so-tagger demo        # http://127.0.0.1:8501, calling http://127.0.0.1:8000
+uv run --extra demo so-tagger demo --api-url http://127.0.0.1:8080 --port 8502
+```
+
+The API's base URL comes from `--api-url` or `SO_TAGGER_API_URL`, and the port from `--port` or
+`SO_TAGGER_DEMO_PORT`. Without the `demo` extra the command says how to install it. Compose
+starts the demo next to the API on <http://127.0.0.1:8501> (`SO_TAGGER_DEMO_PORT` changes the
+host port); its image holds no Tagger and no PyTorch
+([docs/operations.md](docs/operations.md#the-demo-image)).
+
+> The demo image is published on GHCR from the first Release after v1.0.0. Until then,
+> `docker compose up` cannot pull it: build both images locally instead,
+> `RELEASE_TAG=v1.0.0 docker compose -f compose.yaml -f compose.build.yaml up --build`, or start
+> the API alone with `docker compose up api`.
+
+## Live demo in a terminal
 
 To show the API working in a terminal, start it in a first terminal, then run the demo script
 in a second one:
@@ -149,7 +190,7 @@ one on its test micro-F1, publishes them together as one Release, and calls the
 Release to GHCR:
 
 ```bash
-gh workflow run ct.yml -f version=1.1.0                  # train, gate, release v1.1.0, build its image
+gh workflow run ct.yml -f version=1.1.0                  # train, gate, release v1.1.0, build its images
 gh workflow run ct.yml -f version=1.1.0 -f dry_run=true  # everything except the Release and the image
 gh run watch
 ```
@@ -174,8 +215,10 @@ job graph, the quality-gate floors, how to read a failed run and the manual fall
   guide, the development guide and the architecture decision records; the **notebooks**
   directory holds the data exploration; **scripts** holds the generators of the charts and
   measurements that the docs embed, and the live demo of the API.
-- The **Dockerfile** and **`compose.yaml`** build and run the image; the three workflows in
-  `.github/workflows/` are CI, CT and CD.
+- The **Python package** also holds the **demo UI** (`so_tagger.demo`): a client of the API and
+  the Streamlit page that renders its answers.
+- The **Dockerfile** and **`Dockerfile.demo`** build the API image and the demo image;
+  **`compose.yaml`** runs both. The three workflows in `.github/workflows/` are CI, CT and CD.
 
 ## Contributing
 

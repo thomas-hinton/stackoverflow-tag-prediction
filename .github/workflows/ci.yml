@@ -20,10 +20,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Lint the Dockerfile
+      - name: Lint the API Dockerfile
         uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: Dockerfile
+
+      - name: Lint the demo Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile.demo
 
       # ShellCheck is preinstalled on GitHub's Ubuntu runners.
       - name: Lint the shell scripts
@@ -39,10 +44,11 @@ jobs:
       # The `transformer` extra (CPU-only torch, transformers) lets the Tagger contract suite
       # run the Transformer tagger. The uv cache keeps its wheels between runs; tests use a
       # tiny local checkpoint, so nothing is downloaded from the Hugging Face Hub.
+      # The `demo` extra (Streamlit, httpx) lets mypy check the demo page and the tests start it.
       # The `docs` group (Playwright, Pillow) lets mypy and the tests check `docs-screenshots`.
       # No browser is installed: its end-to-end test is `slow` and runs locally only.
       - name: Install dependencies
-        run: uv sync --frozen --extra transformer --group docs
+        run: uv sync --frozen --extra transformer --extra demo --group docs
 
       - name: Lint
         run: uv run ruff check .

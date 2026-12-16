@@ -5,8 +5,19 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from so_tagger.api import create_app
+from so_tagger.demo import HEALTH_PATH
 from so_tagger.screenshots.captures import SERVERS
-from so_tagger.screenshots.cli import MAX_IMAGE_BYTES, SERVER_APPS, app
+from so_tagger.screenshots.cli import (
+    FIXTURE_CONFIG,
+    FIXTURE_DATASET,
+    MAX_IMAGE_BYTES,
+    SERVER_STARTERS,
+    app,
+)
+from so_tagger.screenshots.server import running_server
+from so_tagger.taggers import Tagger
+from tests.test_screenshot_server import accepts_connections, status_of
 
 runner = CliRunner()
 
@@ -42,7 +53,7 @@ def test_list_shows_every_declared_capture_and_its_target(captures_file: Path) -
 
 
 def test_every_server_a_capture_can_target_can_be_started() -> None:
-    assert set(SERVER_APPS) == set(SERVERS)
+    assert set(SERVER_STARTERS) == set(SERVERS)
 
 
 def test_check_passes_when_every_png_is_declared(captures_file: Path, tmp_path: Path) -> None:
@@ -107,3 +118,17 @@ def test_the_api_docs_page_is_captured_as_a_small_png(tmp_path: Path) -> None:
     assert image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
     assert 0 < image.stat().st_size <= MAX_IMAGE_BYTES
     assert "api-docs-suggest.png" in result.output
+
+
+def test_the_demo_is_served_against_the_api_and_stopped_after(linear_tagger: Tagger) -> None:
+    pytest.importorskip("streamlit")
+    start_demo = SERVER_STARTERS["demo"]
+
+    with (
+        running_server(create_app({"linear": linear_tagger})) as api_url,
+        start_demo(FIXTURE_DATASET, FIXTURE_CONFIG, {"api": api_url}) as demo_url,
+    ):
+        assert demo_url != api_url
+        assert status_of(f"{demo_url}{HEALTH_PATH}") == 200
+
+    assert not accepts_connections(demo_url)

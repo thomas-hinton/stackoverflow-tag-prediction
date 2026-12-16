@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
@@ -21,6 +22,13 @@ from so_tagger.dataset import (
     read_questions,
     read_raw_questions,
     write_prepared,
+)
+from so_tagger.demo import (
+    API_URL_ENV,
+    DEFAULT_API_URL,
+    DEFAULT_PORT,
+    INSTALL_HINT,
+    streamlit_command,
 )
 from so_tagger.domain import SuggestionList
 from so_tagger.evaluation import (
@@ -517,6 +525,39 @@ def serve(
         torch.set_num_threads(torch_threads)
         typer.echo(f"PyTorch uses {torch_threads} CPU threads.")
     uvicorn.run(create_app(taggers), host=host, port=port)
+
+
+@app.command()
+def demo(
+    api_url: Annotated[
+        str, typer.Option(envvar=API_URL_ENV, help="Base URL of the API the demo calls.")
+    ] = DEFAULT_API_URL,
+    host: Annotated[
+        str, typer.Option(envvar="SO_TAGGER_DEMO_HOST", help="Interface to listen on.")
+    ] = "127.0.0.1",
+    port: Annotated[
+        int, typer.Option(envvar="SO_TAGGER_DEMO_PORT", help="Port to listen on.")
+    ] = DEFAULT_PORT,
+) -> None:
+    """Serve the Streamlit demo UI, a thin client of a running API.
+
+    The page calls only GET /health and POST /suggest on --api-url: start the API first
+    (`so-tagger serve` or `docker compose up`). Needs the `demo` extra
+    (`uv sync --extra demo`).
+    """
+    try:
+        import httpx  # noqa: F401
+        import streamlit  # noqa: F401
+    except ModuleNotFoundError as error:
+        typer.echo(
+            f"Error: {error.name} is missing: install the `demo` extra ({INSTALL_HINT}).",
+            err=True,
+        )
+        raise typer.Exit(code=1) from error
+    typer.echo(f"Demo at http://{host}:{port}, calling the API at {api_url}", err=True)
+    command = streamlit_command(host, port)
+    # Become the Streamlit server, so that a container's stop signal reaches it directly.
+    os.execve(command[0], command, {**os.environ, API_URL_ENV: api_url})
 
 
 @app.command()
