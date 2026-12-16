@@ -1,7 +1,8 @@
 # Training, releasing and serving
 
 How the Taggers are trained, gated and released by the CT workflow, how a Release becomes the
-Docker images on GHCR (the full API, the light API and the demo UI), and how to run them. The [README](../README.md) has the
+Docker images on GHCR (the full API, the light API and the demo UI), how to run them, and how to
+deploy the demo on Render. The [README](../README.md) has the
 quickstarts; this page has the details.
 
 ## Running the image
@@ -124,6 +125,143 @@ server is up, whether the API is or not: the page itself reports an API that is 
 to the API wait up to a minute, so that a free hosted API can wake up; the page says so while
 it waits. The image is about 0.96 GB uncompressed, mostly Streamlit's own dependencies (pyarrow,
 pandas) and the package's (scikit-learn, scipy); Compose caps its memory at 512 MiB.
+
+## Deploying on Render
+
+[Render](https://render.com) hosts the demo for free: the light API image and the demo image
+run as two web services, pulled from GHCR as they are (nothing is built on Render). The
+[`render.yaml`](../render.yaml) Blueprint at the repository root declares them, so deploying
+takes a few clicks and no secret.
+
+| Service | Image | Health check | Port |
+| --- | --- | --- | --- |
+| `so-tagger-api` | `ghcr.io/thomas-hinton/stackoverflow-tag-prediction:latest-linear` | `/health` | 8000 |
+| `so-tagger-demo` | `ghcr.io/thomas-hinton/stackoverflow-tag-prediction-demo:latest` | `/_stcore/health` | 8501 |
+
+Both are on the **free** plan (0.1 CPU, 512 MB of memory), in the **Frankfurt** region. Each
+key of the Blueprint was checked against Render's documentation:
+[Blueprint specification](https://render.com/docs/blueprint-spec),
+[deploying a prebuilt image](https://render.com/docs/deploying-an-image),
+[web services and port binding](https://render.com/docs/web-services),
+[health checks](https://render.com/docs/health-checks) and
+[free instances](https://render.com/docs/free). Two choices follow from those pages:
+
+- **Port.** Render routes a web service's traffic to the port in its `PORT` variable (10000
+  unless set). The Blueprint sets `PORT` to the port each image listens on, and sets the
+  image's own variable (`SO_TAGGER_PORT`, `SO_TAGGER_DEMO_PORT`) to the same value, so the two
+  cannot disagree.
+- **The demo's API URL.** The demo must call the API's **public** URL
+  (`https://….onrender.com`): a free service cannot receive private network traffic, and a
+  Blueprint can reference another service's private host and port only, never its public URL.
+  `SO_TAGGER_API_URL` is therefore declared with `sync: false`, and Render asks for its value
+  when the Blueprint is created (and only then).
+
+`tests/test_render_blueprint.py` checks the Blueprint against the images: names and tags, ports
+and health check paths.
+
+### 1. Prerequisites
+
+- **A Release with the light API image.** The light image is built from the first Release cut
+  after v1.1.0. Its CD run must be green, with the `light image` job having pushed
+  `:latest-linear` (the run's summary lists the published tags).
+- **Both GHCR packages public.** Render pulls them without credentials. Open
+  [the API package](https://github.com/thomas-hinton/stackoverflow-tag-prediction/pkgs/container/stackoverflow-tag-prediction)
+  and [the demo package](https://github.com/thomas-hinton/stackoverflow-tag-prediction/pkgs/container/stackoverflow-tag-prediction-demo)
+  while signed out (or in a private window): a page that opens means the package is public. To
+  change it, the owner opens the package, **Package settings > Danger Zone > Change
+  visibility > Public**. From a terminal, without being logged in to ghcr.io:
+
+  ```bash
+  docker manifest inspect ghcr.io/thomas-hinton/stackoverflow-tag-prediction:latest-linear > /dev/null && echo public
+  docker manifest inspect ghcr.io/thomas-hinton/stackoverflow-tag-prediction-demo:latest > /dev/null && echo public
+  ```
+
+### 2. Create a Render account
+
+Sign up at <https://dashboard.render.com/register> with **GitHub** (free, no card needed for
+free services). When Render asks for access to your repositories, grant it to
+`stackoverflow-tag-prediction` (or to all repositories). A public repository can also be pasted
+by URL later.
+
+### 3. Create the Blueprint
+
+1. In the dashboard, **New > Blueprint**.
+2. Pick the `stackoverflow-tag-prediction` repository and the `main` branch. Render finds
+   `render.yaml` at the root; give the Blueprint a name, such as `so-tagger`.
+3. Review the two services Render will create, `so-tagger-api` and `so-tagger-demo`, both
+   **Free**, in Frankfurt.
+4. Render asks for the one value left to fill in, `SO_TAGGER_API_URL` on `so-tagger-demo`.
+   Enter the API's expected public URL, `https://so-tagger-api.onrender.com` (no trailing
+   slash). If that subdomain is already taken, Render gives the API another one: step 4 says
+   how to check and fix it.
+5. **Deploy Blueprint**.
+
+### 4. Wait for both services to go live
+
+Each service's page in the dashboard shows its status: **Deploy in progress**, then **Live**
+once its health check answers 200. Pulling the images and starting them takes a few minutes.
+
+- **Logs** (left menu of the service) streams the container's output: the API logs
+  `Loaded the linear Tagger from /app/taggers/linear.`, a warning that there is no transformer
+  Tagger (expected with the light image), then Uvicorn listening on port 8000; the demo logs
+  Streamlit's start.
+- **Events** lists each deploy and why it failed, if it did.
+- The service's URL is shown under its name. Copy the API's: if it is not
+  `https://so-tagger-api.onrender.com`, open `so-tagger-demo` > **Environment**, set
+  `SO_TAGGER_API_URL` to the real URL and **Save, rebuild, and deploy**.
+
+Check the API on its own:
+
+```bash
+curl -s https://so-tagger-api.onrender.com/health
+```
+
+The answer shows the Linear tagger loaded, with the Release's version, and the Transformer
+tagger not loaded.
+
+### 5. Check the deployment
+
+Open the demo's URL (such as `https://so-tagger-demo.onrender.com`):
+
+1. The status line under the title names the API URL, the Linear tagger's version, and
+   "Transformer tagger: not available".
+2. Click an example Title, keep the **Linear** tagger and **Suggest Tags**: Suggestions with
+   their Scores appear.
+3. Pick **Both**: the Linear tagger still answers, and the Transformer tagger column says
+   "The Transformer tagger is not available on this deployment.", since the light image does
+   not serve it.
+
+### 6. Free-plan behaviour
+
+- A free web service **spins down after 15 minutes** without inbound traffic, and takes
+  **about a minute** to wake up on the next request. Render shows a loading page while the demo
+  wakes; once the page is up, its first request may wake the API too: the demo waits up to a
+  minute and shows "A free hosted API may take up to a minute to wake up." in the meantime. If it
+  still reports the API as unreachable, try again a minute later.
+- A workspace gets **750 free instance hours** a month. Spun-down services use none; if they run
+  out, Render suspends the free services until the next month.
+- Render may restart a free service at any time. Neither service keeps any state, so nothing is
+  lost.
+
+### 7. Updating
+
+A new Release moves `latest-linear` and `latest` on GHCR, but an image-backed service **never
+redeploys on its own** when its tag moves. On each service (the API first), choose **Manual
+Deploy > Deploy latest reference**: Render pulls the image again on every deploy. Each service
+also has a **Deploy Hook** URL under **Settings**; a `POST` to it starts the same deploy, for
+example from a script. Changes to `render.yaml` on `main` are synced by Render, which redeploys
+the affected services; a `sync: false` value is never asked again, so change it in
+**Environment**.
+
+### 8. Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| Deploy fails with "No open ports detected" or a port scan timeout | `PORT` and the image's port variable disagree, or one was edited in **Environment**. Set both back to 8000 (API) or 8501 (demo), as in `render.yaml`. |
+| Deploy fails while pulling the image (unauthorized, or not found) | The GHCR package is private, or the tag does not exist yet (`latest-linear` needs a Release cut after v1.1.0). See step 1. |
+| Health check failing; the deploy is cancelled after 15 minutes | Read **Logs**. For the API, `/health` answers 503 until the Linear tagger is loaded: a missing or unreadable Tagger is logged at start. For the demo, `/_stcore/health` fails only if Streamlit did not start. |
+| The demo says the API at `…` cannot be reached | `SO_TAGGER_API_URL` is wrong (it must be the API's `https://….onrender.com` URL, without a path), or the API is not live, or it is still waking up. Check `curl https://<api>/health`, fix the variable in **Environment**, or try again a minute later. |
+| Both services suspended | The workspace used its 750 free hours: they come back at the start of the next month. |
 
 ## Releases
 
