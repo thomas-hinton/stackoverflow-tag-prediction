@@ -6,8 +6,9 @@ quickstarts; this page has the details.
 
 ## Running the image
 
-`SO_TAGGER_IMAGE_TAG=v0.3.0 docker compose up` runs a given Release instead of the latest one,
-`SO_TAGGER_PORT` changes the port on the host, and `SO_TAGGER_TORCH_THREADS` caps the CPU
+`SO_TAGGER_IMAGE_TAG=v1.1.0 docker compose up` runs a given Release instead of the latest one;
+the demo image exists from v1.1.0, so for an older Release start the API alone with
+`docker compose up api`. `SO_TAGGER_PORT` changes the port on the host, and `SO_TAGGER_TORCH_THREADS` caps the CPU
 threads of the Transformer tagger. The service restarts unless stopped, and Docker marks it
 healthy once `GET /health` returns 200.
 
@@ -192,9 +193,9 @@ the maintainer's laptop, and every published Tagger is traceable to a commit and
 Trigger it in the evening from **Actions → CT → Run workflow**, or:
 
 ```bash
-gh workflow run ct.yml -f version=0.2.0                      # train, gate, release v0.2.0, build its image
-gh workflow run ct.yml -f version=0.2.0 -f dry_run=true      # same, without the Release and the image
-gh workflow run ct.yml -f version=0.2.0 -f taggers=linear    # debug one Tagger: always a dry run
+gh workflow run ct.yml -f version=1.2.0                      # train, gate, release v1.2.0, build its images
+gh workflow run ct.yml -f version=1.2.0 -f dry_run=true      # same, without the Release and the images
+gh workflow run ct.yml -f version=1.2.0 -f taggers=linear    # debug one Tagger: always a dry run
 gh run watch
 ```
 

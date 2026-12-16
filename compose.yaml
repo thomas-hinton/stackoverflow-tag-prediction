@@ -1,8 +1,9 @@
 # Start the API and the demo UI from the images published on GHCR:
 #   docker compose up
 # The API answers on http://127.0.0.1:8000, the demo UI on http://127.0.0.1:8501.
-# Pick another Release than the latest one:
-#   SO_TAGGER_IMAGE_TAG=v0.3.0 docker compose up
+# Pick another Release than the latest one (the demo image exists from v1.1.0; for an older
+# Release, start the API alone with `docker compose up api`):
+#   SO_TAGGER_IMAGE_TAG=v1.1.0 docker compose up
 # Build the images locally (the API from a Release, the demo from this checkout) instead of
 # pulling them:
 #   RELEASE_TAG=v0.3.0 docker compose -f compose.yaml -f compose.build.yaml up --build
