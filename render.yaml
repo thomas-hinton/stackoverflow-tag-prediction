@@ -1,0 +1,47 @@
+# Render Blueprint: the hosted demo, two free web services pulled from the images published on
+# GHCR by the CD workflow (nothing is built on Render). Step-by-step guide, and the Render pages
+# each key was checked against: docs/operations.md, "Deploying on Render".
+#   Render dashboard > New > Blueprint > this repository and branch > fill SO_TAGGER_API_URL > Deploy
+# Image-backed services never redeploy on their own when a Release moves a tag: run
+# Manual Deploy > Deploy latest reference on each service.
+services:
+  # The light API image: the Linear tagger only, about 140 MiB of memory, within the free
+  # plan's 512 MB. It reports the Transformer tagger as not loaded.
+  - type: web
+    name: so-tagger-api
+    runtime: image
+    image:
+      # A public GHCR package: no registry credentials.
+      url: ghcr.io/thomas-hinton/stackoverflow-tag-prediction:latest-linear
+    plan: free
+    region: frankfurt
+    # 200 only when the Linear tagger is loaded.
+    healthCheckPath: /health
+    envVars:
+      # Render routes to PORT (10000 unless set); the API listens on SO_TAGGER_PORT. Both are
+      # set to the image's port, 8000.
+      - key: PORT
+        value: "8000"
+      - key: SO_TAGGER_PORT
+        value: "8000"
+
+  # The demo UI: a thin client of the API, calling it over the public internet.
+  - type: web
+    name: so-tagger-demo
+    runtime: image
+    image:
+      url: ghcr.io/thomas-hinton/stackoverflow-tag-prediction-demo:latest
+    plan: free
+    region: frankfurt
+    # Streamlit's own endpoint: 200 once the server is up, whether the API is or not.
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: PORT
+        value: "8501"
+      - key: SO_TAGGER_DEMO_PORT
+        value: "8501"
+      # The API's public URL, such as https://so-tagger-api.onrender.com. A free service
+      # cannot receive private network traffic, and a Blueprint can only reference another
+      # service's private host, so Render asks for the value when the Blueprint is created.
+      - key: SO_TAGGER_API_URL
+        sync: false

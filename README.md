@@ -74,6 +74,14 @@ starts the demo next to the API on <http://127.0.0.1:8501> (`SO_TAGGER_DEMO_PORT
 host port); its image holds no Tagger and no PyTorch
 ([docs/operations.md](docs/operations.md#the-demo-image)).
 
+## Deployment
+
+The demo can be hosted for free on [Render](https://render.com): the
+[`render.yaml`](render.yaml) Blueprint declares the light image of the API (Linear tagger only) and
+the demo UI as two free web services pulled from GHCR, and
+[Deploying on Render](docs/operations.md#deploying-on-render) walks through it step by step,
+with the free plan's limits and troubleshooting.
+
 ## Live demo in a terminal
 
 To show the API working in a terminal, start it in a first terminal, then run the demo script
@@ -215,7 +223,7 @@ job graph, the quality-gate floors, how to read a failed run and the manual fall
 - The **Python package** also holds the **demo UI** (`so_tagger.demo`): a client of the API and
   the Streamlit page that renders its answers.
 - The **Dockerfile** and **`Dockerfile.demo`** build the API image and the demo image;
-  **`compose.yaml`** runs both. The three workflows in `.github/workflows/` are CI, CT and CD.
+  **`compose.yaml`** runs both; **`render.yaml`** deploys them on Render. The three workflows in `.github/workflows/` are CI, CT and CD.
 
 ## Contributing
 
