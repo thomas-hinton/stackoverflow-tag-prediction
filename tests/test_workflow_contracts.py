@@ -14,6 +14,9 @@ from typing import Any
 import pytest
 import yaml
 
+from so_tagger.release import release_notes
+from tests.test_release import a_report
+
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
 OPERATIONS = ROOT / "docs" / "operations.md"
@@ -205,6 +208,25 @@ def test_publish_is_granted_what_it_declares() -> None:
     _, job = job_calling(load(CT), PUBLISH)
 
     assert job["permissions"] == load(PUBLISH)["permissions"]
+
+
+def test_the_release_notes_name_the_images_cd_pushes() -> None:
+    # The notes derive the image names from the repository and the Release tag, as CD does.
+    pushed = [
+        step["with"]["tags"]
+        for job in load(CD)["jobs"].values()
+        for step in job["steps"]
+        if step.get("with", {}).get("push") is True
+    ]
+    images = re.findall(r'echo "image=(\S+)"', (WORKFLOWS / CD).read_text(encoding="utf-8"))
+    notes = release_notes([a_report("linear", 0.5)], release_tag="v1.4.0", repository="O/R")
+    tag = "${{ steps.release.outputs.tag }}"
+
+    assert images == ["ghcr.io/${REPOSITORY,,}"] * 2 + ["ghcr.io/${REPOSITORY,,}-demo"]
+    assert sum(f":{tag}\n" in tags for tags in pushed) == 2  # the full API and the demo
+    assert sum(f":{tag}-linear\n" in tags for tags in pushed) == 1
+    for name in ("o/r:v1.4.0", "o/r:v1.4.0-linear", "o/r-demo:v1.4.0"):
+        assert f"`ghcr.io/{name}`" in notes
 
 
 DEPLOY = "deploy-render.yml"

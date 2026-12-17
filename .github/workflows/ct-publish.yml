@@ -5,9 +5,10 @@ name: CT publish
 #
 # The Release notes are rendered here, from the versioned template of the target commit
 # (`so-tagger release-notes`, src/so_tagger/templates/release-notes.md), for every Release. A
-# manual CT run gives only the required inputs; the pipeline also gives the comparison with the
-# Production release, its pull request and the public demo, which fill the template's optional
-# sections.
+# manual CT run gives only the required inputs. The optional comparison_artifact,
+# pull_request_url and demo_url inputs fill the template's pipeline sections (the comparison with
+# the Production release, the pull request, the public demo); the pipeline workflow, still to
+# come, is meant to pass them.
 #
 # The Release is created with the default GITHUB_TOKEN, so no `release` event fires and the CD
 # workflow is not started twice: the caller calls CD itself through `workflow_call`.
@@ -85,7 +86,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Then checks it out: the notes are rendered with the template and floors of the target.
       - name: Fail unless the target commit is on main
         run: |
           if ! git cat-file -e "$TARGET^{commit}" 2> /dev/null \
@@ -93,7 +93,10 @@ jobs:
             echo "::error::Commit $TARGET is not on main: Releases are only published from main."
             exit 1
           fi
-          git checkout --quiet --detach "$TARGET"
+
+      # The notes are rendered with the template and the quality-gate floors of the target.
+      - name: Check out the target commit
+        run: git checkout --quiet --detach "$TARGET"
 
       - name: Fail if the Release already exists
         run: |

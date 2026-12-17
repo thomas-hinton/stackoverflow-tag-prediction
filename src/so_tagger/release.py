@@ -125,8 +125,7 @@ def release_notes(
     repository: str | None = None,
     pull_request_url: str | None = None,
     demo_url: str | None = None,
-    template: str | None = None,
-    template_source: str = str(RELEASE_NOTES_TEMPLATE),
+    template: Path = RELEASE_NOTES_TEMPLATE,
 ) -> str:
     """The Markdown notes of a Release, rendered from the versioned template.
 
@@ -142,7 +141,7 @@ def release_notes(
     images CD publishes) and ``demo_url``. Without a comparison file, the notes are those of a
     Release launched by hand from CT.
 
-    ``template`` replaces the versioned template, read from ``template_source`` otherwise.
+    ``template`` replaces the versioned template.
     Raises ``ReleaseError`` when a metrics file lacks a value, when two files measure the same
     Tagger kind, when the files were not measured on the same split, dataset and commit, or
     when the comparison file does not compare the same Tagger kinds; ``TemplateError`` when the
@@ -214,9 +213,13 @@ def release_notes(
         "demo_url": demo_url or None,
         **_comparison_values(comparison, kinds),
     }
-    if template is None:
-        template = Path(template_source).read_text(encoding="utf-8")
-    return render(template, values, template_source)
+    try:
+        text = template.read_text(encoding="utf-8")
+    except OSError as error:
+        raise ReleaseError(
+            f"Cannot read the Release notes template {template}: {error}."
+        ) from error
+    return render(text, values, str(template))
 
 
 def _gate_table(reports: Sequence[Mapping[str, Any]], floors: Mapping[str, float]) -> str:

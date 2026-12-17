@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 NAME = r"[a-z][a-z0-9_]*"
-_STANDALONE = re.compile(r"^[ \t]*(\{\{[#/!](?:[^}]|\}(?!\}))*\}\})[ \t]*\n", re.MULTILINE)
+_LINE_END = re.compile(r"[ \t]*(?:\n|$)")
 _TAG = re.compile(r"\{\{(?P<kind>[#/!]?)(?P<body>(?:[^}]|\}(?!\}))*)\}\}")
 _NAME = re.compile(NAME)
 
@@ -49,7 +49,7 @@ def render(template: str, values: Mapping[str, str | None], source: str = "the t
     Raises ``TemplateError`` naming ``source`` and the line when the template does not parse,
     uses a name that is not a key of ``values``, or keeps a placeholder whose value is ``None``.
     """
-    nodes = _parse(_STANDALONE.sub(r"\1", template), source)
+    nodes = _parse(template, source)
     return "".join(_render(nodes, values, source))
 
 
@@ -57,9 +57,16 @@ def _parse(template: str, source: str) -> tuple[_Node, ...]:
     stack: list[tuple[str | None, int, list[_Node]]] = [(None, 0, [])]
     position = 0
     for tag in _TAG.finditer(template):
-        _text(template[position : tag.start()], template, position, source, stack[-1][2])
-        position = tag.end()
         kind, body = tag["kind"], tag["body"].strip()
+        start, end = tag.start(), tag.end()
+        if kind:
+            # A section or comment tag alone on its line takes the whole line with it.
+            line_start = template.rfind("\n", 0, start) + 1
+            line_end = _LINE_END.match(template, end)
+            if not template[line_start:start].strip(" \t") and line_end:
+                start, end = line_start, line_end.end()
+        _text(template[position:start], template, position, source, stack[-1][2])
+        position = end
         line = template.count("\n", 0, tag.start()) + 1
         if kind == "!":
             continue

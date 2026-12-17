@@ -595,12 +595,6 @@ def release_notes_command(
         floors = load_config(config).quality_gate.min_test_micro_f1
         reports = [read_metrics_file(path) for path in metrics]
         compared = None if comparison is None else _read_comparison_file(comparison)
-        try:
-            text = template.read_text(encoding="utf-8")
-        except OSError as error:
-            raise ReleaseError(
-                f"Cannot read the Release notes template {template}: {error}."
-            ) from error
         notes = release_notes(
             reports,
             run_url,
@@ -610,8 +604,7 @@ def release_notes_command(
             repository=repository,
             pull_request_url=pull_request_url,
             demo_url=demo_url,
-            template=text,
-            template_source=str(template),
+            template=template,
         )
     typer.echo(notes, nl=False)
 

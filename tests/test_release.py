@@ -361,8 +361,17 @@ def test_manual_ct_release_notes_have_no_data_or_comparison_section(fixture_conf
         ("{{#run_url}}\n{{/comparison}}\n", "'{{/comparison}}' closes no open section"),
         ("## {{taggers title}}\n", "is not a placeholder"),
         ("## {{taggers_title}\n", "unmatched '{{'"),
+        ("{{! a\n comment }}\n{{#run_url}}\nx\n{{/run_url}}\n{{other}}\n", "line 6: nothing"),
     ],
-    ids=["unknown-name", "unfilled", "unclosed", "mismatched", "bad-name", "unmatched"],
+    ids=[
+        "unknown-name",
+        "unfilled",
+        "unclosed",
+        "mismatched",
+        "bad-name",
+        "unmatched",
+        "line-after-standalone-tags",
+    ],  # fmt: skip
 )
 def test_a_template_that_does_not_parse_or_leaves_a_placeholder_unfilled_fails_clearly(
     template: str, message: str, fixture_config: Path, tmp_path: Path
@@ -397,3 +406,10 @@ def test_a_missing_comparison_file_fails_clearly(fixture_config: Path, tmp_path:
 
     assert result.exit_code == 1
     assert "run `compare` first" in result.output
+
+
+def test_a_missing_template_fails_clearly(fixture_config: Path, tmp_path: Path) -> None:
+    result = render_notes("--template", tmp_path / "none.md", config=fixture_config)
+
+    assert result.exit_code == 1
+    assert "Cannot read the Release notes template" in result.output

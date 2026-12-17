@@ -681,8 +681,9 @@ template's line, and no Release is created with broken notes. Each part of the n
 | Public demo | `demo_url` | `--demo-url` |
 
 A Release launched by hand from CT has no comparison file: its notes have no data or comparison
-section. The pipeline passes the publish block its comparison artifact, pull request and demo
-URL through the optional `comparison_artifact`, `pull_request_url` and `demo_url` inputs.
+section. The publish block takes the comparison artifact (holding `comparison.json` at its root),
+the pull request and the demo URL through its optional `comparison_artifact`, `pull_request_url`
+and `demo_url` inputs; no workflow passes them yet, the pipeline will.
 
 ```bash
 uv run so-tagger release-notes --metrics metrics/linear-test.json \
