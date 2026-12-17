@@ -11,6 +11,8 @@ name: Pipeline
 # data, the regenerated documentation, both Taggers, their metrics and the comparison are left in
 # the run's artifacts, and the run summary gives the verdicts.
 on:
+  push: # TEMPORARY: acceptance run before merge, reverted in the next commit
+    branches: [feat/58-pipeline-dry-run]
   workflow_dispatch:
     inputs:
       n_questions:
@@ -47,11 +49,11 @@ jobs:
       report: ${{ steps.collect.outputs.report }}
     env:
       GH_TOKEN: ${{ github.token }}
-      N_QUESTIONS: ${{ inputs.n_questions }}
+      N_QUESTIONS: ${{ github.event_name == 'push' && '200' || inputs.n_questions }}
     steps:
       - name: Validate the inputs
         env:
-          DRY_RUN: ${{ inputs.dry_run }}
+          DRY_RUN: ${{ github.event_name == 'push' || inputs.dry_run }}
         run: |
           if [ "$DRY_RUN" != "true" ]; then
             echo "::error::Only dry_run: true is supported for now: the pipeline cannot open a pull request, release or deploy yet."
