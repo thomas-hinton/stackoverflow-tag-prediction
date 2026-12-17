@@ -75,3 +75,11 @@ _Avoid_: Model version, build, deployment
 **Light image**:
 The variant of the API image that serves only the Linear tagger, without PyTorch, tagged `vX.Y.Z-linear`; the full image, tagged `vX.Y.Z`, serves both Taggers.
 _Avoid_: Slim image, lite image
+
+**Production release**:
+The latest published Release, the one deployed; a Candidate is compared with it before being published.
+_Avoid_: Champion, old model, current model
+
+**Candidate**:
+The pair of Taggers trained on a new dataset and not yet published; it becomes a Release only if each Tagger passes its Quality gate and is not worse than the same kind in the Production release.
+_Avoid_: Challenger, new model

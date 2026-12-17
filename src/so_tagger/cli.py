@@ -14,6 +14,7 @@ import uvicorn
 
 from so_tagger import __version__
 from so_tagger.api import create_app, load_taggers
+from so_tagger.comparison import ComparisonError, compare_with_production
 from so_tagger.config import DEFAULT_CONFIG_PATH, ConfigError, load_config
 from so_tagger.dataset import (
     DatasetError,
@@ -51,6 +52,8 @@ DEFAULT_TAGGERS_DIR = Path("artifacts")
 DEFAULT_METRICS_DIR = Path("metrics")
 DEFAULT_RELEASE_DIR = Path("dist")
 DEFAULT_REPORT_CHARTS_DIR = Path("docs/images/report")
+DEFAULT_COMPARISON_PATH = DEFAULT_METRICS_DIR / "comparison.json"
+DEFAULT_COMPARISON_TABLE_PATH = DEFAULT_METRICS_DIR / "comparison.md"
 
 app = typer.Typer(
     help="Suggest Tags for a StackOverflow Question from its Title.",
@@ -100,6 +103,7 @@ def _user_errors() -> Iterator[None]:
     try:
         yield
     except (
+        ComparisonError,
         ConfigError,
         DatasetError,
         EvaluationError,
@@ -294,10 +298,7 @@ def evaluate(
         questions = read_questions(splits_dir / f"{split_name}.jsonl")
         metrics = evaluate_tagger(loaded, questions)
         report = metrics_report(loaded, split_name, len(questions), metrics, current_git_commit())
-    metrics_path.parent.mkdir(parents=True, exist_ok=True)
-    metrics_path.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    _write_text(metrics_path, _json_text(report))
     typer.echo(
         f"Evaluated the {tagger} Tagger on {len(questions)} {split_name} Questions "
         f"(Score cut-off {loaded.score_cutoff:.2f})."
@@ -338,6 +339,79 @@ def gate(
         typer.echo(f"Error: {result.message()}", err=True)
         raise typer.Exit(code=1)
     typer.echo(result.message())
+
+
+@app.command()
+def compare(
+    production_dir: Annotated[
+        Path,
+        typer.Option(
+            help="The Production release's Taggers: one Tagger directory per kind, named after "
+            "it (e.g. linear/), extracted from the Release assets.",
+            file_okay=False,
+        ),
+    ],
+    candidate_dir: Annotated[
+        Path,
+        typer.Option(
+            help="The Candidate's Taggers: one Tagger directory per kind, named after it.",
+            file_okay=False,
+        ),
+    ] = DEFAULT_TAGGERS_DIR,
+    taggers: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--tagger",
+            help=f"Tagger kind to compare; repeat the option for several. Defaults to all: "
+            f"{', '.join(TAGGER_KINDS)}.",
+        ),
+    ] = None,
+    prepared_dir: Annotated[
+        Path, typer.Option(help="Prepared dataset the Candidate was trained on.")
+    ] = DEFAULT_PREPARED_DIR,
+    splits_dir: Annotated[
+        Path, typer.Option(help="Split the Candidate was trained on (its test set is used).")
+    ] = DEFAULT_SPLITS_DIR,
+    config: ConfigOption = DEFAULT_CONFIG_PATH,
+    output: Annotated[
+        Path, typer.Option(help="Comparison file to write (JSON).", dir_okay=False)
+    ] = DEFAULT_COMPARISON_PATH,
+    table: Annotated[
+        Path, typer.Option(help="Markdown table to write.", dir_okay=False)
+    ] = DEFAULT_COMPARISON_TABLE_PATH,
+) -> None:
+    """Fail unless the Candidate is not worse than the Production release.
+
+    Both Taggers of each kind are evaluated on the Candidate's test split, with micro-F1 over the
+    Candidate's Supported tags: a Supported tag the Production release does not know scores
+    nothing for it. A kind passes when the Candidate's micro-F1 is at least the Production
+    release's minus `[comparison] tolerance`; the comparison passes only when every kind passes.
+    Writes the comparison file and the Markdown table (schema in docs/metrics.md) and prints the
+    table; exits with code 1 and one line per regressing Tagger when it fails. The absolute
+    floors are checked by `gate`, not here.
+    """
+    kinds = [_known_tagger_kind(kind) for kind in dict.fromkeys(taggers or TAGGER_KINDS)]
+    with _user_errors():
+        tolerance = load_config(config).comparison.tolerance
+        _, supported_tags = read_prepared(prepared_dir)
+        test = read_questions(splits_dir / "test.jsonl")
+        comparison = compare_with_production(
+            {kind: load_tagger(candidate_dir / kind, kind=kind) for kind in kinds},
+            {kind: load_tagger(production_dir / kind, kind=kind) for kind in kinds},
+            supported_tags,
+            test,
+            tolerance,
+        )
+    report = comparison.to_json(current_git_commit())
+    markdown = comparison.markdown()
+    _write_text(output, _json_text(report))
+    _write_text(table, markdown)
+    typer.echo(markdown, nl=False)
+    typer.echo(f"Comparison written to {output} and {table}")
+    if not comparison.passed:
+        for failure in comparison.failures:
+            typer.echo(f"Error: {failure.reason()}", err=True)
+        raise typer.Exit(code=1)
 
 
 @app.command()
@@ -582,6 +656,15 @@ def suggest(
         loaded = load_tagger(tagger_dir or DEFAULT_TAGGERS_DIR / tagger, kind=tagger)
         suggestions = loaded.suggest(title)
     typer.echo(_as_json(suggestions) if as_json else _as_table(suggestions))
+
+
+def _json_text(report: object) -> str:
+    return json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+
+
+def _write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def _as_json(suggestions: SuggestionList) -> str:

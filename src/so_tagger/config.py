@@ -95,6 +95,21 @@ class QualityGateConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class ComparisonConfig:
+    """How a Candidate is compared with the Production release before it is published."""
+
+    tolerance: float
+    """How far below the Production release's test micro-F1 a Candidate's Tagger may score and
+    still pass, per Tagger kind."""
+
+    def __post_init__(self) -> None:
+        if not -1 <= self.tolerance <= 1:
+            raise ConfigError(
+                f"The comparison 'tolerance' must be in [-1, 1], got {self.tolerance}."
+            )
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectConfig:
     seed: int
     data: DataConfig
@@ -102,6 +117,7 @@ class ProjectConfig:
     linear_tagger: LinearTaggerConfig
     transformer_tagger: TransformerTaggerConfig
     quality_gate: QualityGateConfig
+    comparison: ComparisonConfig
 
 
 def load_config(path: Path = DEFAULT_CONFIG_PATH) -> ProjectConfig:
@@ -121,6 +137,7 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> ProjectConfig:
         linear_tagger=_linear_tagger(_section(raw, "linear_tagger")),
         transformer_tagger=_transformer_tagger(_section(raw, "transformer_tagger")),
         quality_gate=_quality_gate(_section(raw, "quality_gate")),
+        comparison=ComparisonConfig(tolerance=_float(_section(raw, "comparison"), "tolerance")),
     )
 
 
