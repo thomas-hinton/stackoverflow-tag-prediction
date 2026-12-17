@@ -49,7 +49,7 @@ viewport = { width = 1280, height = 1220 }
 
 [[capture]]
 name = "github-ct-run"
-url = "https://github.com/thomas-hinton/stackoverflow-tag-prediction/actions/runs/46895663006"
+url = "https://github.com/thomas-hinton/stackoverflow-tag-prediction/actions/runs/50148996018"
 viewport = { width = 1280, height = 800 }
 
 [[capture]]
