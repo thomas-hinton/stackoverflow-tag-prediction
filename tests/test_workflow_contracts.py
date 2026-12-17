@@ -1,8 +1,10 @@
-"""Seam 10 style: the CT workflows, read as GitHub reads them.
+"""Seam 10 style: the CT and deployment workflows, read as GitHub reads them.
 
 A workflow run cannot be started from the tests: they check the contracts between the manual CT
 entry point, its two reusable building blocks (train and publish) and the CD workflow, so that a
 change on either side of a `workflow_call` cannot silently break a training run or a Release.
+They also check the Render deployment's inputs, and its secrets against those the operations
+guide tells the maintainer to create.
 """
 
 import re

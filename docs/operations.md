@@ -132,7 +132,8 @@ pandas) and the package's (scikit-learn, scipy); Compose caps its memory at 512 
 [Render](https://render.com) hosts the demo for free: the light API image and the demo image
 run as two web services, pulled from GHCR as they are (nothing is built on Render). The
 [`render.yaml`](../render.yaml) Blueprint at the repository root declares them, so deploying
-takes a few clicks; the deploy hooks that keep it up to date are the only secrets (step 7). The project's own deployment, made by following this guide,
+takes a few clicks; the deploy hooks that keep it up to date are the only secrets
+(step 7). The project's own deployment, made by following this guide,
 is live at <https://so-tagger-demo.onrender.com> (API: <https://so-tagger-api.onrender.com>).
 
 <!-- operations-production-release:start -->
@@ -284,7 +285,8 @@ Deploy to Render > Run workflow**, with the Release tag (such as `v1.3.0`), or
 gh workflow run deploy-render.yml -f release_tag=v1.3.0
 ```
 
-The pipeline calls the same workflow through `workflow_call` once CD has pushed the images.
+Other workflows can call it through `workflow_call` with the same input, once CD has pushed
+the Release's images.
 
 **When it fails**, Render keeps the previous version online: the demo stays up, on the version
 it served before. The error names what went wrong:
@@ -298,6 +300,9 @@ it served before. The error names what went wrong:
 - *`/health` still reports …, not vX.Y.Z*: the deploy did not go live in time. Open the
   service's **Events** and **Logs**: a deploy still in progress can be waited for, and the
   workflow run again; a failed deploy is diagnosed with the table below.
+- *The API already serves vX.Y.Z* (a warning): `/health` shows the version, not when the
+  instance started, so the run cannot tell the new deploy from the old instance. Check that the
+  deploy is **Live** in the service's **Events**.
 
 When the Blueprint's auto sync is on (the default), Render applies changes to `render.yaml` on
 `main` to the services; a `sync: false` value is never asked again, so change it in
