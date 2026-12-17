@@ -434,7 +434,7 @@ uv run so-tagger package --release-tag v0.3.0 --metrics metrics/linear-test.json
 uv run so-tagger package --release-tag v0.3.0 --tagger transformer \
   --metrics metrics/transformer-test.json
 uv run so-tagger release-notes --metrics metrics/linear-test.json \
-  --metrics metrics/transformer-test.json > release-notes.md
+  --metrics metrics/transformer-test.json --release-tag v0.3.0 > release-notes.md
 gh release create v0.3.0 dist/linear-tagger.tar.gz dist/linear-metrics.json \
   dist/transformer-tagger.tar.gz dist/transformer-metrics.json \
   --target main --prerelease --title v0.3.0 --notes-file release-notes.md
@@ -586,15 +586,14 @@ flowchart LR
         prepare["prepare<br/>tag not taken,<br/>reproducibility check"]
         prepare --> linear["train-linear<br/>train, evaluate, package, gate"]
         prepare --> transformer["train-transformer<br/>train, evaluate, package, gate"]
-        linear --> results["results<br/>gate verdicts,<br/>Release notes"]
+        linear --> results["results<br/>gate verdicts,<br/>Release notes preview"]
         transformer --> results
     end
     inputs --> prepare
-    results --> publish{"publish block (ct-publish.yml)<br/>both gates passed,<br/>not a dry run?"}
+    results --> publish{"publish block (ct-publish.yml)<br/>both gates passed,<br/>not a dry run?<br/>renders the Release notes"}
     publish --> deliver["deliver<br/>CD workflow:<br/>image vX.Y.Z on GHCR"]
-    linear -.-> artifacts[("Workflow artifacts<br/>&lt;kind&gt;-tagger-vX.Y.Z,<br/>release-notes-vX.Y.Z")]
+    linear -.-> artifacts[("Workflow artifacts<br/>&lt;kind&gt;-tagger-vX.Y.Z")]
     transformer -.-> artifacts
-    results -.-> artifacts
     artifacts -.-> publish
 ```
 
@@ -616,15 +615,14 @@ succeeded, and the image is built only from a published Release.*
      every run gives both verdicts.
    - **results** runs unless the run is cancelled: it reads each Tagger's gate verdict
      (`passed`, `failed` or `not-run`) back from the artifacts and, when every Tagger trained
-     and passed its gate, writes the Release notes with
-     `so-tagger release-notes` (a side-by-side table of both Taggers' test metrics, Score
-     cut-offs and training times, then the frequency cut-off, the dataset sizes, the commit and
-     a link to the run), shown in its job summary and uploaded as `release-notes-vX.Y.Z`.
+     and passed its gate, previews the [Release notes](#release-notes) in its job summary, so
+     that a dry run can be read before anything is released.
 
    Its outputs are the run id holding the artifacts, the commit trained on, the result of
    **prepare** and both gate verdicts.
 3. The **publish** block runs only when the train block succeeded and the run is not a dry run.
-   Given the run id, the Release tag and a target commit, it downloads that run's artifacts and
+   Given the run id, the Release tag and a target commit, it downloads that run's artifacts,
+   renders the [Release notes](#release-notes) from the template of the target commit and
    creates the Release on the target commit with the four assets. It refuses a commit that is
    not on `main`, a tag or Release that already exists, and artifacts missing either Tagger. It
    uses the default `GITHUB_TOKEN`, so no `release` event fires.
@@ -659,6 +657,38 @@ every run.
 | train-transformer | 16 to 27 min, depending on the runner (10 epochs of 180 steps, 95 to 155 s each) |
 | release, summary | about 30 s |
 | deliver (CD) | 2 to 6 min |
+
+### Release notes
+
+The notes of every Release are rendered by `so-tagger release-notes` from one versioned
+template, [`src/so_tagger/templates/release-notes.md`](../src/so_tagger/templates/release-notes.md):
+the layout is changed there, in a reviewed commit, never in a workflow. The publish block
+renders them for every Release, whether a manual CT run or the pipeline calls it.
+
+The template is Markdown with `{{name}}` placeholders and `{{#name}}` ... `{{/name}}` optional
+sections, kept only when `name` has a value (syntax in `src/so_tagger/template.py`). An unknown
+name, a placeholder left unfilled or a template that does not parse fails the command, with the
+template's line, and no Release is created with broken notes. Each part of the notes comes from:
+
+| Part | Placeholders | Filled from |
+| --- | --- | --- |
+| Version heading | `release_tag` | `--release-tag` |
+| Taggers side by side | `taggers_title`, `split`, `metrics_table`, `frequency_cutoff`, `n_supported_tags`, `dataset_sizes`, `commit` | the `--metrics` files, always |
+| Links | `run_url`, `pull_request_url` | `--run-url`, `--pull-request-url` |
+| Quality gate | `quality_gate_table` | the `--metrics` files and the floors of `--config`, always |
+| Data and comparison (pipeline only) | `comparison` (the section), `data_table`, `added_tags`, `removed_tags`, `production_version`, `comparison_verdict`, `n_test_questions`, `candidate_supported_tags`, `tolerance`, `comparison_table` | `--comparison`, the [comparison file](metrics.md#comparison-file-schema_version-1) written by `compare` |
+| Images | `images` | `--repository` with `--release-tag`: the three images CD publishes |
+| Public demo | `demo_url` | `--demo-url` |
+
+A Release launched by hand from CT has no comparison file: its notes have no data or comparison
+section. The pipeline passes the publish block its comparison artifact, pull request and demo
+URL through the optional `comparison_artifact`, `pull_request_url` and `demo_url` inputs.
+
+```bash
+uv run so-tagger release-notes --metrics metrics/linear-test.json \
+  --metrics metrics/transformer-test.json --release-tag v1.4.0 \
+  --comparison metrics/comparison.json --repository thomas-hinton/stackoverflow-tag-prediction
+```
 
 ### Quality-gate floors
 

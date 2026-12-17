@@ -21,7 +21,9 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from so_tagger.quality_gate import check_quality_gate
 from so_tagger.taggers.base import METADATA_FILE, TaggerMetadata
+from so_tagger.template import render
 
 RELEASE_TAG_PATTERN = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 """A Release tag: semantic versioning with a leading ``v``, e.g. ``v0.1.0``."""
@@ -104,18 +106,54 @@ HEADLINE_METRICS: tuple[tuple[str, tuple[str, ...]], ...] = (
 path inside ``metrics``."""
 
 
-def release_notes(reports: Sequence[Mapping[str, Any]], run_url: str | None = None) -> str:
-    """The Markdown notes of a Release, generated from the metrics files of its Taggers.
+RELEASE_NOTES_TEMPLATE = Path(__file__).resolve().parent / "templates" / "release-notes.md"
+"""The versioned template of the Release notes: the only source of their layout."""
+
+COMPARISON_SCHEMA_VERSION = 1
+"""The schema of the comparison file ``compare`` writes and the notes read (``docs/metrics.md``)."""
+
+_REPOSITORY_PATTERN = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+
+
+def release_notes(
+    reports: Sequence[Mapping[str, Any]],
+    run_url: str | None = None,
+    *,
+    release_tag: str | None = None,
+    floors: Mapping[str, float] | None = None,
+    comparison: Mapping[str, Any] | None = None,
+    repository: str | None = None,
+    pull_request_url: str | None = None,
+    demo_url: str | None = None,
+    template: str | None = None,
+    template_source: str = str(RELEASE_NOTES_TEMPLATE),
+) -> str:
+    """The Markdown notes of a Release, rendered from the versioned template.
 
     A table compares the Taggers side by side: one column per Tagger, in the order given, with
     their test metrics, Score cut-offs and training times. Below it come what the Taggers
     share: the Supported tag frequency cut-off, the dataset sizes, the commit they were
-    evaluated on and, when given, the link to the workflow run that trained them. Raises
-    ``ReleaseError`` when a metrics file lacks a value, when two files measure the same Tagger
-    kind, or when the files were not measured on the same split, dataset and commit.
+    evaluated on and, when given, the links to the workflow run and the pull request.
+
+    Each optional part has its own section, kept only when what fills it is given:
+    ``release_tag`` (the version heading), ``floors`` (each Tagger's quality-gate verdict),
+    ``comparison`` (a comparison file written by ``compare``: the data before and after, and
+    each Tagger against the Production release), ``repository`` with ``release_tag`` (the
+    images CD publishes) and ``demo_url``. Without a comparison file, the notes are those of a
+    Release launched by hand from CT.
+
+    ``template`` replaces the versioned template, read from ``template_source`` otherwise.
+    Raises ``ReleaseError`` when a metrics file lacks a value, when two files measure the same
+    Tagger kind, when the files were not measured on the same split, dataset and commit, or
+    when the comparison file does not compare the same Tagger kinds; ``TemplateError`` when the
+    template does not parse or leaves a placeholder unfilled.
     """
     if not reports:
         raise ReleaseError("The Release notes need at least one metrics file.")
+    if release_tag is not None:
+        check_release_tag(release_tag)
+    if repository is not None and not _REPOSITORY_PATTERN.fullmatch(repository):
+        raise ReleaseError(f"Invalid repository '{repository}': expected OWNER/NAME.")
     try:
         kinds = [str(report["tagger"]) for report in reports]
         rows = [
@@ -145,14 +183,9 @@ def release_notes(reports: Sequence[Mapping[str, Any]], run_url: str | None = No
         }
         commit = shared_value(reports, "git_commit", optional=True)
         sizes = shared_value(reports, "split_sizes")
-        details = [
-            f"- **Supported tag frequency cut-off**: {shared['frequency_cutoff']} Questions "
-            f"({shared['n_supported_tags']} Supported tags)",
-            "- **Dataset sizes**: "
-            + ", ".join(f"{sizes[name]} {name}" for name in ("train", "validation", "test"))
-            + " Questions",
-            f"- **Commit**: {commit or 'unknown'}",
-        ]
+        dataset_sizes = ", ".join(
+            f"{sizes[name]} {name}" for name in ("train", "validation", "test")
+        )
     except ReleaseError:
         raise
     except (KeyError, TypeError, ValueError) as error:
@@ -161,25 +194,162 @@ def release_notes(reports: Sequence[Mapping[str, Any]], run_url: str | None = No
         ) from error
     if len(set(kinds)) != len(kinds):
         raise ReleaseError(f"Each Tagger kind needs exactly one metrics file, got {kinds}.")
-    if run_url:
-        details.append(f"- **Workflow run**: {run_url}")
     kind_names = [kind.capitalize() for kind in kinds]
     names = [f"{name} tagger" for name in kind_names]
-    title = names[0] if len(names) == 1 else " and ".join(kind_names) + " taggers"
+    values: dict[str, str | None] = {
+        "release_tag": release_tag,
+        "taggers_title": names[0] if len(names) == 1 else " and ".join(kind_names) + " taggers",
+        "split": str(shared["split"]),
+        "metrics_table": "\n".join(
+            [markdown_row("Metric", names), markdown_row("---", ["---"] * len(names)), *rows]
+        ),
+        "frequency_cutoff": str(shared["frequency_cutoff"]),
+        "n_supported_tags": str(shared["n_supported_tags"]),
+        "dataset_sizes": dataset_sizes,
+        "commit": str(commit or "unknown"),
+        "run_url": run_url or None,
+        "pull_request_url": pull_request_url or None,
+        "quality_gate_table": None if floors is None else _gate_table(reports, floors),
+        "images": _images(repository, release_tag) if repository and release_tag else None,
+        "demo_url": demo_url or None,
+        **_comparison_values(comparison, kinds),
+    }
+    if template is None:
+        template = Path(template_source).read_text(encoding="utf-8")
+    return render(template, values, template_source)
+
+
+def _gate_table(reports: Sequence[Mapping[str, Any]], floors: Mapping[str, float]) -> str:
+    """Each Tagger's test micro-F1 next to its quality-gate floor, with the verdict."""
+    rows = []
+    for report in reports:
+        result = check_quality_gate(report, floors)
+        rows.append(
+            markdown_row(
+                f"{result.tagger.capitalize()} tagger",
+                [
+                    f"{result.test_micro_f1:.4f}",
+                    f"{result.floor:.4f}",
+                    "passed" if result.passed else "**failed**",
+                ],
+            )
+        )
     return "\n".join(
         [
-            f"## {title}",
-            "",
-            f"Measured on the {shared['split']} split.",
-            "",
-            markdown_row("Metric", names),
-            markdown_row("---", ["---"] * len(names)),
+            markdown_row("Tagger", ["Test micro-F1", "Floor", "Verdict"]),
+            markdown_row("---", ["---:", "---:", "---"]),
             *rows,
-            "",
-            *details,
-            "",
         ]
     )
+
+
+def _images(repository: str, release_tag: str) -> str:
+    """The images CD publishes for a Release, as `cd.yml` tags them."""
+    image = f"ghcr.io/{repository.lower()}"
+    return "\n".join(
+        [
+            f"- **Full API** (both Taggers): `{image}:{release_tag}`",
+            f"- **Light API** (Linear tagger only): `{image}:{release_tag}-linear`",
+            f"- **Demo UI**: `{image}-demo:{release_tag}`",
+        ]
+    )
+
+
+_COMPARISON_NAMES = (
+    "comparison",
+    "data_table",
+    "added_tags",
+    "removed_tags",
+    "production_version",
+    "comparison_verdict",
+    "n_test_questions",
+    "candidate_supported_tags",
+    "tolerance",
+    "comparison_table",
+)
+
+
+def _comparison_values(
+    comparison: Mapping[str, Any] | None, kinds: Sequence[str]
+) -> dict[str, str | None]:
+    """What the data and comparison sections say, from a comparison file written by `compare`."""
+    if comparison is None:
+        return dict.fromkeys(_COMPARISON_NAMES)
+    if comparison.get("schema_version") != COMPARISON_SCHEMA_VERSION:
+        raise ReleaseError(
+            f"The comparison file has schema_version {comparison.get('schema_version')!r}, "
+            f"not {COMPARISON_SCHEMA_VERSION}: write it again with `compare`."
+        )
+    try:
+        candidate, production = comparison["candidate"], comparison["production"]
+        taggers = comparison["taggers"]
+        if sorted(taggers) != sorted(kinds):
+            raise ReleaseError(
+                f"The comparison file compares the {', '.join(sorted(taggers))} Taggers, but "
+                f"the metrics files measure the {', '.join(sorted(kinds))} ones."
+            )
+        production_version = str(production["version"])
+        production_label = f"Production release ({production_version})"
+        data_rows = [
+            markdown_row(
+                "Questions trained and tuned on",
+                [str(production["n_questions"]), str(candidate["n_questions"])],
+            ),
+            markdown_row(
+                "Supported tags",
+                [str(production["n_supported_tags"]), str(candidate["n_supported_tags"])],
+            ),
+        ]
+        tagger_rows = [
+            markdown_row(
+                f"{kind.capitalize()} tagger",
+                [
+                    f"{float(taggers[kind]['candidate_micro_f1']):.4f}",
+                    f"{float(taggers[kind]['production_micro_f1']):.4f}",
+                    f"{float(taggers[kind]['difference']):+.4f}",
+                    "passed" if taggers[kind]["passed"] else "**failed**",
+                ],
+            )
+            for kind in kinds
+        ]
+        values: dict[str, str | None] = {
+            "comparison": "yes",
+            "data_table": "\n".join(
+                [
+                    markdown_row("", [production_label, "This Release"]),
+                    markdown_row("---", ["---:", "---:"]),
+                    *data_rows,
+                ]
+            ),
+            "added_tags": tag_list(comparison["supported_tags"]["added"]),
+            "removed_tags": tag_list(comparison["supported_tags"]["removed"]),
+            "production_version": production_version,
+            "comparison_verdict": "passed" if comparison["passed"] else "failed",
+            "n_test_questions": str(comparison["n_test_questions"]),
+            "candidate_supported_tags": str(candidate["n_supported_tags"]),
+            "tolerance": f"{float(comparison['tolerance']):.4f}",
+            "comparison_table": "\n".join(
+                [
+                    markdown_row(
+                        "Tagger", ["This Release", production_label, "Difference", "Verdict"]
+                    ),
+                    markdown_row("---", ["---:", "---:", "---:", "---"]),
+                    *tagger_rows,
+                ]
+            ),
+        }
+    except ReleaseError:
+        raise
+    except (KeyError, TypeError, ValueError) as error:
+        raise ReleaseError(
+            f"The comparison file lacks what the Release notes need: {error}."
+        ) from error
+    return values
+
+
+def tag_list(tags: Sequence[str]) -> str:
+    """Tags as inline code, comma-separated, or ``none``."""
+    return ", ".join(f"`{tag}`" for tag in tags) or "none"
 
 
 def markdown_row(label: str, cells: Sequence[str]) -> str:

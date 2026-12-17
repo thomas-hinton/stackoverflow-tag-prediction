@@ -267,3 +267,133 @@ def test_release_notes_refuse_taggers_that_cannot_be_compared(
 ) -> None:
     with pytest.raises(ReleaseError, match=message):
         release_notes([a_report("linear", 0.4), a_report(other, 0.5, **changes)])
+
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+LINEAR_METRICS = FIXTURES / "metrics" / "linear-metrics.json"
+TRANSFORMER_METRICS = FIXTURES / "metrics" / "transformer-metrics.json"
+COMPARISON = FIXTURES / "metrics" / "comparison.json"
+RUN_URL = "https://github.com/o/r/actions/runs/42"
+PULL_REQUEST_URL = "https://github.com/o/r/pull/80"
+DEMO_URL = "https://so-tagger-demo.onrender.com"
+
+
+def render_notes(*args: str | Path, config: Path) -> Result:
+    """`release-notes` on both fixture metrics files, as the CT publish block runs it."""
+    return runner.invoke(
+        app,
+        [
+            "release-notes",
+            "--metrics", str(LINEAR_METRICS),
+            "--metrics", str(TRANSFORMER_METRICS),
+            "--config", str(config),
+            "--run-url", RUN_URL,
+            *(str(arg) for arg in args),
+        ],
+    )  # fmt: skip
+
+
+def test_pipeline_release_notes_hold_the_data_the_comparison_and_the_delivery(
+    fixture_config: Path,
+) -> None:
+    result = render_notes(
+        "--release-tag", "v1.4.0", "--repository", "Owner/Repo", "--comparison", COMPARISON,
+        "--pull-request-url", PULL_REQUEST_URL, "--demo-url", DEMO_URL,
+        config=fixture_config,
+    )  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    notes = result.output
+    assert notes.startswith("# v1.4.0\n")
+    # What the notes held before the template: both Taggers side by side.
+    assert "| Metric | Linear tagger | Transformer tagger |" in notes
+    assert "| micro-F1 | 0.509 | 0.512 |" in notes
+    assert "| Score cut-off | 0.45 | 0.24 |" in notes
+    assert "**Commit**: 2d5663f07d1fcea00f7beb483d482e02a5b1e37a" in notes
+    assert f"**Workflow run**: {RUN_URL}" in notes
+    assert f"**Pull request**: {PULL_REQUEST_URL}" in notes
+    # The quality gate, against the fixture configuration's floors of 0.20.
+    assert "| Linear tagger | 0.5090 | 0.2000 | passed |" in notes
+    assert "| Transformer tagger | 0.5120 | 0.2000 | passed |" in notes
+    # The data, before and after.
+    assert "| Questions trained and tuned on | 2800 | 3485 |" in notes
+    assert "| Supported tags | 11 | 12 |" in notes
+    assert "**Supported tags added**: `kotlin`, `rust`" in notes
+    assert "**Supported tags removed**: `perl`" in notes
+    # Each Tagger next to the Production release, with the verdict.
+    assert "against the Production release (v1.3.0): passed" in notes
+    assert "| Linear tagger | 0.5090 | 0.5085 | +0.0005 | passed |" in notes
+    assert "| Transformer tagger | 0.5120 | 0.5180 | -0.0060 | passed |" in notes
+    # The images CD publishes and the public demo.
+    assert "`ghcr.io/owner/repo:v1.4.0`" in notes
+    assert "`ghcr.io/owner/repo:v1.4.0-linear`" in notes
+    assert "`ghcr.io/owner/repo-demo:v1.4.0`" in notes
+    assert DEMO_URL in notes
+    assert "{{" not in notes
+
+
+def test_manual_ct_release_notes_have_no_data_or_comparison_section(fixture_config: Path) -> None:
+    result = render_notes(
+        "--release-tag", "v1.4.0", "--repository", "owner/repo", config=fixture_config
+    )  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    notes = result.output
+    assert notes.startswith("# v1.4.0\n\n## Linear and Transformer taggers\n")
+    assert "| micro-F1 | 0.509 | 0.512 |" in notes
+    assert "## Quality gate" in notes
+    assert "`ghcr.io/owner/repo:v1.4.0`" in notes
+    assert "## Data" not in notes
+    assert "Production release" not in notes
+    assert "Supported tags added" not in notes
+    assert "Pull request" not in notes
+    assert "Public demo" not in notes
+    assert "\n\n\n" not in notes
+    assert "{{" not in notes
+
+
+@pytest.mark.parametrize(
+    ("template", "message"),
+    [
+        ("## {{taggers_title}}\n{{unknown}}\n", "line 2: nothing fills 'unknown'"),
+        ("## {{taggers_title}}\n{{release_tag}}\n", "'release_tag' is left unfilled"),
+        ("{{#comparison}}\n## Data\n", "line 1: the section '{{#comparison}}' is never closed"),
+        ("{{#run_url}}\n{{/comparison}}\n", "'{{/comparison}}' closes no open section"),
+        ("## {{taggers title}}\n", "is not a placeholder"),
+        ("## {{taggers_title}\n", "unmatched '{{'"),
+    ],
+    ids=["unknown-name", "unfilled", "unclosed", "mismatched", "bad-name", "unmatched"],
+)
+def test_a_template_that_does_not_parse_or_leaves_a_placeholder_unfilled_fails_clearly(
+    template: str, message: str, fixture_config: Path, tmp_path: Path
+) -> None:
+    path = tmp_path / "release-notes.md"
+    path.write_text(template, encoding="utf-8")
+
+    result = render_notes("--template", path, config=fixture_config)
+
+    assert result.exit_code == 1
+    assert str(path) in result.output
+    assert message in result.output
+    assert "##" not in result.output
+
+
+def test_a_comparison_file_of_other_tagger_kinds_is_refused(
+    fixture_config: Path, tmp_path: Path
+) -> None:
+    comparison = json.loads(COMPARISON.read_text(encoding="utf-8"))
+    del comparison["taggers"]["transformer"]
+    path = tmp_path / "comparison.json"
+    path.write_text(json.dumps(comparison), encoding="utf-8")
+
+    result = render_notes("--comparison", path, config=fixture_config)
+
+    assert result.exit_code == 1
+    assert "compares the linear Taggers" in result.output
+
+
+def test_a_missing_comparison_file_fails_clearly(fixture_config: Path, tmp_path: Path) -> None:
+    result = render_notes("--comparison", tmp_path / "none.json", config=fixture_config)
+
+    assert result.exit_code == 1
+    assert "run `compare` first" in result.output

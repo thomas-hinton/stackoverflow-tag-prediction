@@ -96,6 +96,33 @@ def test_the_publish_block_is_callable_with_a_run_id_a_release_tag_and_a_target_
     assert "released" in call["outputs"]
 
 
+def test_the_publish_block_takes_what_the_pipeline_release_notes_add_as_optional_inputs() -> None:
+    inputs = load(PUBLISH)["on"]["workflow_call"]["inputs"]
+
+    for name in ("comparison_artifact", "pull_request_url", "demo_url"):
+        assert inputs[name] == {
+            "description": inputs[name]["description"],
+            "required": False,
+            "type": "string",
+            "default": "",
+        }
+
+
+def test_the_publish_block_renders_the_release_notes_from_the_template() -> None:
+    steps = load(PUBLISH)["jobs"]["publish"]["steps"]
+    runs = [step.get("run", "") for step in steps]
+    render = next(index for index, run in enumerate(runs) if "so-tagger release-notes" in run)
+    create = next(index for index, run in enumerate(runs) if "gh release create" in run)
+
+    assert render < create
+    assert "> release-notes.md" in runs[render]
+    for option in ("--release-tag", "--repository", "--run-url", "--comparison"):
+        assert option in runs[render]
+    assert "--notes-file release-notes.md" in runs[create]
+    # The train run's notes are not reused: the publish block renders its own.
+    assert "release-notes.md" not in "".join(runs[:render])
+
+
 @pytest.mark.parametrize("block", [TRAIN, PUBLISH])
 def test_each_block_output_reads_a_job_of_that_block(block: str) -> None:
     workflow = load(block)
