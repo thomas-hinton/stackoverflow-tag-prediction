@@ -7,11 +7,10 @@ defined in the [glossary](../GLOSSARY.md). The tables and charts of section 6 co
 Release named below, trained by the CT workflow on GitHub-hosted runners; the prose quotes
 the Release it was checked against.
 
-<!-- report-source:start analysis-checked-against=v1.0.0 -->
+<!-- report-source:start analysis-checked-against=v1.3.0 -->
 **Figures from Release [v1.3.0](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases/tag/v1.3.0)**, commit `c4bf8d1`. Its Taggers were trained and evaluated on 4,100 Questions with a Supported tag (2,870 train, 615 validation, 615 test) and 86 Supported tags. The tables and charts of section 6 come from that Release.
 
-> [!NOTE]
-> The hand-written analysis was last checked against Release v1.0.0, not v1.3.0: the figures it quotes may differ from the tables and charts.
+The hand-written analysis was last checked against this Release.
 <!-- report-source:end -->
 
 **Contents**
@@ -99,7 +98,7 @@ answer is useless to the person tagging; at most five, because StackOverflow all
 0.01 to 0.99 (step 0.01) on the validation split, through the full Suggestion policy, and keeps
 the one with the best micro-F1 (ties to the smallest). The test split is never read during
 training; a test replaces `test.jsonl` with garbage and checks that the cut-off does not change.
-Each Tagger gets its own cut-off: 0.45 for the Linear tagger, 0.24 for the Transformer tagger.
+Each Tagger gets its own cut-off: 0.45 for the Linear tagger, 0.27 for the Transformer tagger.
 Details: [Score cut-off tuning](metrics.md#score-cut-off-tuning).
 
 **Metrics** (all on the test split; exact conventions in [docs/metrics.md](metrics.md)):
@@ -180,7 +179,7 @@ output and a binary cross-entropy loss
 (`problem_type="multi_label_classification"`). Each sigmoid output is that Tag's Score, so the
 Suggestion policy and the cut-off tuning are the same as for the Linear tagger.
 
-**Training settings** (`[transformer_tagger]` in [`config.toml`](../config.toml), and the v1.0.0
+**Training settings** (`[transformer_tagger]` in [`config.toml`](../config.toml), and the v1.3.0
 metrics file):
 
 | Setting | Value |
@@ -190,8 +189,8 @@ metrics file):
 | Epoch kept | the one with the best validation micro-F1; early stopping after 2 epochs without improvement |
 | Maximum sequence length | 29 tokens, the 99th percentile of the training Titles |
 | CPU threads | 2 (one per physical core of the runner) |
-| Epoch kept in v1.0.0 | 10 of 10 (validation micro-F1 0.527) |
-| Training time in v1.0.0 | 28 min 21 s on a GitHub-hosted runner |
+| Epoch kept in v1.3.0 | 9 of 10 (validation micro-F1 0.525) |
+| Training time in v1.3.0 | 22 min 56 s on a GitHub-hosted runner |
 
 The default learning rate of 5e-5 with batch 32 left the model on a plateau where it predicts
 the Tag frequencies (validation micro-F1 0.13) and early stopping ended the run. A higher rate,
@@ -310,33 +309,33 @@ Drawn from the same metrics files by `so-tagger docs`.
 ### Qualitative comparison
 
 Ten hand-picked Titles, not taken from the dataset: clear ones, ambiguous ones, an off-topic
-one and a non-English one. Both Taggers of Release v1.0.0, with the Score of each Suggestion
+one and a non-English one. Both Taggers of Release v1.3.0, with the Score of each Suggestion
 (from [`scripts/compare_taggers.py`](../scripts/compare_taggers.py)).
 
 | Title | Linear tagger | Transformer tagger |
 | --- | --- | --- |
-| How do I parse JSON in Python? | `python` 1.00<br>`json` 0.99 | `json` 0.53<br>`javascript` 0.40 |
-| Center a div horizontally with CSS | `css` 1.00<br>`html` 0.98<br>`javascript` 0.54 | `css` 0.91<br>`html` 0.58 |
-| Best way to store passwords in a MySQL database from PHP | `php` 1.00<br>`mysql` 0.99<br>`sql` 0.47 | `php` 0.97<br>`mysql` 0.93 |
-| NullPointerException when iterating over an ArrayList | `java` 0.78 | `c++` 0.30<br>`php` 0.25 |
-| How to merge two branches without losing history? *(ambiguous: no tool named)* | `git` 0.47 | `.net` 0.19 |
-| Converting a string to a DateTime in C# | `c#` 1.00<br>`string` 0.99<br>`datetime` 0.98<br>`asp.net` 0.52 | `c#` 0.96<br>`asp.net` 0.29 |
-| Why is my program slow? *(ambiguous: no language named)* | `c++` 0.25 | `c++` 0.06 |
-| Window does not repaint after resize *(ambiguous)* | `javascript` 0.68 | `javascript` 0.05 |
-| What is the best recipe for chocolate cake? *(off-topic)* | `algorithm` 0.39 | `css` 0.16 |
-| Comment lire un fichier texte ligne par ligne en Java ? *(French)* | `java` 1.00 | `java` 0.95 |
+| How do I parse JSON in Python? | `python` 1.00<br>`json` 0.99 | `javascript` 0.68<br>`jquery` 0.28<br>`json` 0.27 |
+| Center a div horizontally with CSS | `css` 1.00<br>`html` 0.98<br>`javascript` 0.54 | `css` 0.92<br>`html` 0.77 |
+| Best way to store passwords in a MySQL database from PHP | `php` 1.00<br>`mysql` 0.99<br>`sql` 0.47 | `mysql` 0.97<br>`php` 0.90 |
+| NullPointerException when iterating over an ArrayList | `java` 0.78 | `c++` 0.17 |
+| How to merge two branches without losing history? *(ambiguous: no tool named)* | `git` 0.47 | `.net` 0.10 |
+| Converting a string to a DateTime in C# | `c#` 1.00<br>`string` 0.99<br>`datetime` 0.98<br>`asp.net` 0.52 | `c#` 0.76<br>`string` 0.52 |
+| Why is my program slow? *(ambiguous: no language named)* | `c++` 0.25 | `python` 0.12 |
+| Window does not repaint after resize *(ambiguous)* | `javascript` 0.68 | `.net` 0.08 |
+| What is the best recipe for chocolate cake? *(off-topic)* | `algorithm` 0.39 | `javascript` 0.29 |
+| Comment lire un fichier texte ligne par ligne en Java ? *(French)* | `java` 1.00 | `java` 0.97 |
 
 What it shows:
 
 - **Explicit keywords**: the Linear tagger gets every one, with high Scores and often one
   relevant Tag more (`string`, `datetime` for the C# Title). The Transformer tagger gets most
-  of them but not all: on "How do I parse JSON in Python?" it suggests `json` and `javascript`
-  and misses `python`, a frequent Tag named in the Title.
+  of them but not all: on "How do I parse JSON in Python?" it suggests `javascript` first, then
+  `jquery` and `json`, and misses `python`, a frequent Tag named in the Title.
 - **Implicit keywords**: the Linear tagger links `NullPointerException` and `ArrayList` to
   `java` through character n-grams; the Transformer tagger, which has seen them a handful of
   times, does not.
 - **Uncertainty**: on the ambiguous and off-topic Titles, the Transformer tagger's single
-  Suggestion has a very low Score (0.05 to 0.19), a usable "I don't know" signal. The Linear
+  Suggestion has a low Score (0.08 to 0.29), a usable "I don't know" signal. The Linear
   tagger is overconfident on two of them (`javascript` 0.68 for a desktop window, `algorithm`
   0.39 for a recipe).
 - **Non-English**: both find `java` from the one English word; neither understands French.
@@ -345,14 +344,16 @@ What it shows:
 
 | Measure | Linear tagger | Transformer tagger |
 | --- | --- | --- |
-| Latency per Title, in process, median (95th percentile) | 13.0 ms (13.5 ms) | 20.0 ms (32.1 ms) |
+| Latency per Title, in process, median (95th percentile) | 14.4 ms (17.8 ms) | 21.8 ms (32.5 ms) |
 | Latency per request through the API in the container, median (95th percentile) | 19.6 ms (26.6 ms) | 19.1 ms (30.0 ms) |
 | Tagger archive in the Release (unpacked) | 11 MB (16 MB) | 247 MB (269 MB) |
-| Training time in the CT workflow (GitHub-hosted runner, 2 threads) | 4 s | 28 min 21 s |
+| Training time in the CT workflow (GitHub-hosted runner, 2 threads) | 8 s | 22 min 56 s |
 | Runtime dependencies in the image | scikit-learn, NumPy, FastAPI | + PyTorch CPU and `transformers`; PyTorch alone is about 0.8 GB of the 1.11 GB virtual environment |
 
 **Method.** Measured on a laptop (Intel Core i7-8850H, 6 cores and 12 threads, WSL 2, Docker
-29) with the v1.0.0 Tagger archives and image.
+29). The in-process latency, the archive sizes and the training times are those of v1.3.0; the
+latency through the API and the image's size and memory were measured once, on the v1.0.0 image,
+whose Taggers have the same architecture and input length.
 
 - *In process*: [`scripts/compare_taggers.py`](../scripts/compare_taggers.py) calls
   `Tagger.suggest`, the same call the API makes, on one Title at a time: 20 warm-up calls, then
@@ -375,74 +376,77 @@ is a bottleneck for an interactive use.
 
 **Which Tagger wins on which metric.**
 
-- **micro-F1 is a tie** (0.509 against 0.512). The difference, 0.003, is far below the
-  Transformer tagger's run-to-run noise: four CT runs of the same commit gave it 0.490 to 0.512
-  ([quality-gate floors](operations.md#quality-gate-floors)).
-- **Ranking is slightly better with the Transformer tagger**: P@3 0.315 against 0.306, R@3 0.638
-  against 0.619, R@5 0.717 against 0.694. When it is unsure of a Tag it still ranks it well, so
-  a user choosing among five Suggestions gets the true Tags a little more often.
-- **Rare Tags are much better with the Linear tagger**: macro-F1 0.463 against 0.360. The
-  Transformer tagger has **F1 0 on 32 of the 86 Supported tags**, the Linear tagger on 12.
+- **micro-F1 is a tie within the noise** (0.509 against 0.490). The difference, 0.019, stays
+  inside the Transformer tagger's run-to-run noise: four CT runs of the same commit gave it 0.490
+  to 0.512 ([quality-gate floors](operations.md#quality-gate-floors)), and v1.3.0 landed at the
+  bottom of that range. The Linear tagger scores 0.509 on every run.
+- **Ranking is slightly better with the Transformer tagger** beyond the first Suggestion: P@3
+  0.320 against 0.306, R@3 0.644 against 0.619, R@5 0.710 against 0.694, while P@1 favours the
+  Linear tagger (0.611 against 0.590). When it is unsure of a Tag it still ranks it well, so a
+  user choosing among five Suggestions gets the true Tags a little more often.
+- **Rare Tags are much better with the Linear tagger**: macro-F1 0.463 against 0.342. The
+  Transformer tagger has **F1 0 on 33 of the 86 Supported tags**, the Linear tagger on 12.
 
-Per Tag, the Linear tagger has the higher F1 on 42 Tags, the Transformer tagger on 24 (20 ties).
+Per Tag, the Linear tagger has the higher F1 on 45 Tags, the Transformer tagger on 25 (16 ties).
 The split follows support:
 
 | Test Questions with the Tag | Supported tags | Mean F1, Linear | Mean F1, Transformer |
 | --- | --- | --- | --- |
-| 3 to 5 | 41 | **0.406** | 0.227 |
-| 6 to 10 | 23 | **0.483** | 0.421 |
-| 11 to 30 | 13 | **0.546** | 0.519 |
-| over 30 | 9 | 0.552 | **0.579** |
+| 3 to 5 | 41 | **0.406** | 0.199 |
+| 6 to 10 | 23 | **0.483** | 0.419 |
+| 11 to 30 | 13 | **0.546** | 0.521 |
+| over 30 | 9 | **0.552** | 0.542 |
 
 **Why.** The Transformer tagger has one shared network and learns every Tag from the same
 gradient; a Tag with 14 training Titles contributes almost nothing to a loss summed over 86
-outputs, and its sigmoid rarely climbs above the cut-off of 0.24. The Linear tagger trains one
+outputs, and its sigmoid rarely climbs above the cut-off of 0.27. The Linear tagger trains one
 independent model per Tag with balanced class weights, so a rare Tag gets as much attention as
-a frequent one. Conversely, on the frequent Tags (`php`, `java`, `iphone`, `c++`), the
-pretrained language model generalises beyond the surface words: F1 0.681 against 0.547 for
-`php`, 0.648 against 0.523 for `java`.
+a frequent one. Conversely, the gap closes as the Tags get frequent: above 30 test Questions the
+two Taggers are level on average (0.552 against 0.542), and on `php` and `java` the pretrained
+language model generalises beyond the surface words: F1 0.647 against 0.547 for `php`, 0.558
+against 0.523 for `java`.
 
-**Where they disagree.** The Suggestion lists differ on 410 of the 615 test Questions, mostly
-by one or two Tags: 141 differ by one Tag present in only one list, 204 by two (usually one Tag
-swapped for another), and 65 by three or more. On 18 test Questions only the Linear tagger is exactly right
-while the Transformer tagger finds no true Tag; on 14 it is the reverse. Four examples of each
-(from `scripts/compare_taggers.py`):
+**Where they disagree.** The Suggestion lists differ on 419 of the 615 test Questions, mostly
+by one or two Tags: 156 differ by one Tag present in only one list, 207 by two (usually one Tag
+swapped for another), and 56 by three or more. On 23 test Questions only the Linear tagger is
+exactly right while the Transformer tagger finds no true Tag; on 16 it is the reverse. Four
+examples of each (from `scripts/compare_taggers.py`):
 
 | Test Title | True Supported tags | Linear tagger | Transformer tagger |
 | --- | --- | --- | --- |
-| Cubic image converter? | `image` | `image` 1.00 | `objective-c` 0.08 |
-| Apache Options -Indexes configuration not working | `apache` | `apache` 0.43 | `xml` 0.10 |
-| itoa recursively | `c` | `c` 0.28 | `java` 0.82 |
-| Rotating an image with the mouse | `image` | `image` 0.71 | `html` 0.12 |
-| What style to use when naming types in C | `c` | `c#` 0.77 | `c` 0.74 |
-| C#: How can I detect the bitness of an other process... not the current one | `c#` | `.net` 0.36 | `c#` 0.98 |
-| What kind of API response does this script produce? | `php` | `python` 0.69<br>`javascript` 0.61 | `php` 0.88 |
-| "Noisy" Logging Problem | `.net` | `java` 0.85<br>`c#` 0.65 | `.net` 0.06 |
+| Cubic image converter? | `image` | `image` 1.00 | `html` 0.04 |
+| Apache Options -Indexes configuration not working | `apache` | `apache` 0.43 | `java` 0.05 |
+| Does the token generated by Google's AuthSub change when a user logs into your application for the 2nd or 3rd time? | `authentication` | `authentication` 0.66 | `ruby-on-rails` 0.04 |
+| itoa recursively | `c` | `c` 0.28 | `java` 0.70 |
+| What style to use when naming types in C | `c` | `c#` 0.77 | `c` 0.81 |
+| is '\_\_all\_\_' only for 'from some import *' | `python` | `php` 0.39 | `python` 0.72 |
+| What kind of API response does this script produce? | `php` | `python` 0.69<br>`javascript` 0.61 | `php` 0.98 |
+| Browsing the JDK docs more efficiently | `java` | `sql` 0.16 | `java` 0.95 |
 
 Error analysis:
 
-- **Literal keywords favour the Linear tagger.** `image` and `apache` are rare Tags whose name
-  is in the Title; a per-Tag model with the word as a feature finds them, the Transformer tagger
+- **Literal keywords favour the Linear tagger.** `image`, `apache` and `authentication` are rare
+  Tags whose name, or a word close to it, is in the Title; a per-Tag model with the word as a feature finds them, the Transformer tagger
   had too few examples to tie its output to the word.
 - **`c` against `c#` is a weakness of the Linear features.** The word tokenizer reduces both to
   `c`, and the character n-grams around a one-letter word are weak evidence, so a Title ending
   in "in C" is suggested `c#`, the far more frequent Tag. The Transformer tagger's WordPiece
   tokenizer keeps `#` as its own token and tells them apart.
-- **Context favours the Transformer tagger.** "script", "API response" and "Logging" carry no
-  language name; the pretrained model draws on what it learned about which words co-occur with
-  PHP or .NET.
+- **Context favours the Transformer tagger.** "JDK", "`__all__`" and "script" with "API
+  response" name no language; the pretrained model draws on what it learned about which words
+  co-occur with Java, Python or PHP.
 - **Both fail on the same kind of Question**: vague Titles with no technology named, where
   even a human could not pick the Tag from the Title alone (see the body, [Limitations](#9-limitations)).
 
-**Cost versus benefit of the Transformer tagger.** For a tie on micro-F1, a small gain on
-ranking and a large loss on rare Tags, it costs about 400 times the training time (28 min
-against 4 s), a 22-times larger artifact (247 MB against 11 MB), about 0.8 GB of PyTorch in the image,
-and scores that move by up to 0.02 micro-F1 from one run to the next. On this dataset the
-**Linear tagger is the better default**, which is why the API serves it unless `"tagger":
-"transformer"` is asked. The Transformer tagger earns its place where its strengths matter:
-ranking five Suggestions for a person to choose from, frequent Tags, and a low Score as an
-honest "unsure" signal. It would likely pull ahead with more training data, which a pretrained
-model uses better than TF-IDF does.
+**Cost versus benefit of the Transformer tagger.** For a tie on micro-F1 within the noise, a
+small gain on ranking and a large loss on rare Tags, it costs about 170 times the training time
+(23 min against 8 s), a 22-times larger artifact (247 MB against 11 MB), about 0.8 GB of PyTorch
+in the image, and scores that move by up to 0.02 micro-F1 from one run to the next. On this
+dataset the **Linear tagger is the better default**, which is why the API serves it unless
+`"tagger": "transformer"` is asked. The Transformer tagger earns its place where its strengths
+matter: ranking five Suggestions for a person to choose from, some frequent Tags such as `php`,
+and a low Score as an honest "unsure" signal. It would likely pull ahead with more training
+data, which a pretrained model uses better than TF-IDF does.
 
 ## 8. From PoC to production
 
