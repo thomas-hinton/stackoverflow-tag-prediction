@@ -441,7 +441,10 @@ The project started as a proof of concept (a notebook and a Linear tagger traine
 and ended as a lifecycle that runs entirely on GitHub: every change is reviewed and tested,
 every Tagger is trained from a commit, gated on quality and released with its metrics, and the
 image that serves it is built from that Release. A Streamlit demo UI, shipped as a second image
-built from the same Release, lets anyone try both Taggers in the browser without a terminal.
+built from the same Release, lets anyone try both Taggers in the browser without a terminal. The light image of the API
+and the demo image are deployed on Render's free plan, so the demo is public at
+<https://so-tagger-demo.onrender.com>: it serves only the Linear tagger (the free plan's 512 MB cannot hold PyTorch) and
+sleeps after 15 minutes without traffic, taking about a minute to wake up.
 
 ```mermaid
 flowchart LR
@@ -461,6 +464,7 @@ flowchart LR
     subgraph cd ["Delivery"]
         cdwf["CD workflow<br/>build, smoke test"] --> ghcr["GHCR images: API and demo UI<br/>vX.Y.Z, latest"]
         ghcr --> up["docker compose up<br/>API :8000, demo :8501"]
+        ghcr --> render["Render free plan<br/>light API + demo UI<br/>public URL"]
     end
     merge --> dispatch
     release --> cdwf
@@ -475,6 +479,7 @@ flowchart LR
 | CT: train, evaluate, gate and release both Taggers | [`.github/workflows/ct.yml`](../.github/workflows/ct.yml) |
 | CD: build, smoke-test and push the API image and the demo image of a Release | [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) |
 | Demo UI: a Streamlit thin client of the API, in its own image without Tagger or PyTorch | [README, Demo](../README.md#demo), [operations guide](operations.md#the-demo-image) |
+| Public demo: the light API image and the demo image on Render's free plan, Linear tagger only | [https://so-tagger-demo.onrender.com](https://so-tagger-demo.onrender.com), [operations guide](operations.md#deploying-on-render) |
 | Releases, each with both Taggers and their metrics files | [Releases page](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases) |
 | Decisions | [ADR 0001](adr/0001-distilbert-fine-tuned-on-cpu.md) (DistilBERT on CPU), [ADR 0002](adr/0002-github-releases-for-model-artifacts.md) (Releases for Taggers), [ADR 0003](adr/0003-supported-tag-frequency-cutoff.md) (Supported tags), [ADR 0004](adr/0004-iteratively-stratified-frozen-split.md) (frozen split) |
 
@@ -509,6 +514,9 @@ flowchart LR
   ones; a rare Tag with systematically lower Scores is rarely suggested.
 - **Image size.** The image is 1.53 GB unpacked, mostly PyTorch for the Transformer tagger,
   although the Linear tagger alone needs a fraction of it.
+- **The public demo serves only the Linear tagger and sleeps.** Render's free plan gives 512 MB
+  of memory, too little for PyTorch, and spins the services down after 15 minutes without
+  traffic: the first visit after that waits about a minute.
 - **Transformer scores vary between runs.** Hosted runners differ in CPU, and the same commit
   gives a test micro-F1 between 0.490 and 0.512.
 

@@ -10,7 +10,8 @@ trained on historical tagged Questions and served side by side: the **Linear tag
 and one-vs-rest logistic regression) is the assignment's **machine learning model**, and the
 **Transformer tagger** (DistilBERT fine-tuned on CPU) is its **deep learning model**. They are
 trained, gated on quality and released by GitHub Actions, and served by an HTTP API in a Docker
-image. A [Streamlit demo UI](#demo) shows them side by side in the browser. The
+image. A [Streamlit demo UI](#demo) shows them side by side in the browser, and a
+[public demo](https://so-tagger-demo.onrender.com) serves the Linear tagger online. The
 [comparison report](docs/report.md) compares them and justifies every choice.
 
 ## Quickstart with Docker
@@ -31,11 +32,11 @@ curl -s -X POST http://127.0.0.1:8000/suggest \
 ```
 
 ```json
-{"tagger":"linear","version":"v1.1.0","suggestions":[{"tag":"python","score":0.9997604176231566},{"tag":"json","score":0.990281053219304}]}
+{"tagger":"linear","version":"v1.2.0","suggestions":[{"tag":"python","score":0.9997604176231566},{"tag":"json","score":0.990281053219304}]}
 ```
 
 Add `"tagger": "transformer"` to the body to ask the Transformer tagger. The interactive API
-documentation is at <http://127.0.0.1:8000/docs>. `SO_TAGGER_IMAGE_TAG=v1.1.0 docker compose up`
+documentation is at <http://127.0.0.1:8000/docs>. `SO_TAGGER_IMAGE_TAG=v1.2.0 docker compose up`
 pins a Release; the other settings, the image's measurements and how to build it yourself are
 in [docs/operations.md](docs/operations.md#running-the-image).
 
@@ -76,6 +77,12 @@ host port); its image holds no Tagger and no PyTorch
 
 ## Deployment
 
+**Public demo: <https://so-tagger-demo.onrender.com>.** It serves only the **Linear tagger**: the Transformer tagger is
+shown as "not available", because the free plan's 512 MB of memory cannot hold PyTorch. It runs
+on Render's free plan, so it **sleeps after 15 minutes without traffic**: the first visit after
+that takes about a minute, while the page and then the API wake up. Its API answers at
+<https://so-tagger-api.onrender.com> (`/health`, `/suggest`, `/docs`).
+
 The demo can be hosted for free on [Render](https://render.com): the
 [`render.yaml`](render.yaml) Blueprint declares the light image of the API (Linear tagger only) and
 the demo UI as two free web services pulled from GHCR, and
@@ -102,7 +109,7 @@ and its JSON is indented:
 === POST /suggest with the linear tagger: "How do I parse JSON in Python?"
 {
   "tagger": "linear",
-  "version": "v1.1.0",
+  "version": "v1.2.0",
   "suggestions": [
     {
       "tag": "python",

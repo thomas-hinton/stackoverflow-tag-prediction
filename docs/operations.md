@@ -131,7 +131,8 @@ pandas) and the package's (scikit-learn, scipy); Compose caps its memory at 512 
 [Render](https://render.com) hosts the demo for free: the light API image and the demo image
 run as two web services, pulled from GHCR as they are (nothing is built on Render). The
 [`render.yaml`](../render.yaml) Blueprint at the repository root declares them, so deploying
-takes a few clicks and no secret.
+takes a few clicks and no secret. The project's own deployment, made by following this guide
+with v1.2.0, is live at <https://so-tagger-demo.onrender.com> (API: <https://so-tagger-api.onrender.com>).
 
 | Service | Image | Health check | Port |
 | --- | --- | --- | --- |
@@ -161,8 +162,7 @@ the image names and tags, and the ports and health check paths read from each Do
 
 ### 1. Prerequisites
 
-- **A Release with the light API image.** The light image is built from the first Release cut
-  after v1.1.0. Its CD run must be green, with the `light image` job having pushed
+- **A Release with the light API image.** The light image is built from v1.2.0 onwards. Its CD run must be green, with the `light image` job having pushed
   `:latest-linear` (the run's summary lists the published tags).
 - **Both GHCR packages public.** Render pulls them without credentials. Open
   [the API package](https://github.com/thomas-hinton/stackoverflow-tag-prediction/pkgs/container/stackoverflow-tag-prediction)
@@ -259,7 +259,7 @@ never asked again, so change it in **Environment**.
 | Symptom | Cause and fix |
 | --- | --- |
 | Deploy fails with "No open ports detected" or a port scan timeout | `PORT` and the image's port variable disagree, or one was edited in **Environment**. Set both back to 8000 (API) or 8501 (demo), as in `render.yaml`. |
-| Deploy fails while pulling the image (unauthorized, or not found) | The GHCR package is private, or the tag does not exist yet (`latest-linear` needs a Release cut after v1.1.0). See step 1. |
+| Deploy fails while pulling the image (unauthorized, or not found) | The GHCR package is private, or the tag does not exist yet (`latest-linear` needs v1.2.0 or later). See step 1. |
 | Health check failing; the deploy is cancelled after 15 minutes | Read **Logs**. For the API, a missing Linear tagger is logged as a warning at start, and `/health` then answers 503 for as long as the service runs; a broken Tagger stops the process with an error before the server listens. Either way the image is not a light image built from a Release: check the tag. For the demo, `/_stcore/health` fails only if Streamlit did not start. |
 | The demo says the API at `…` cannot be reached | `SO_TAGGER_API_URL` is wrong (it must be the API's `https://….onrender.com` URL, without a path), or the API is not live, or it is still waking up. Check `curl https://<api>/health`, fix the variable in **Environment**, or try again a minute later. |
 | Both services suspended | The workspace used its 750 free hours: they come back at the start of the next month. |
@@ -358,6 +358,12 @@ image) back to it. A Release older than the demo has no `Dockerfile.demo`, and o
 the light image has a Dockerfile without the `TAGGERS` build argument: the job for that image
 writes a notice, builds and pushes nothing, and ends green, while the full API image is pushed
 as usual.
+
+If the jobs fail at `docker/setup-buildx-action` with `429 Too Many Requests` or
+`authentication required` while pulling `moby/buildkit`, Docker Hub is rate-limiting the shared
+IP addresses of GitHub's runners; nothing was built or pushed. Re-run the failed jobs later
+(`gh run rerun <run-id> --failed`): the Release is already published and nothing is retrained.
+For v1.2.0 this lasted about 45 minutes.
 
 ### Manual release (fallback)
 
