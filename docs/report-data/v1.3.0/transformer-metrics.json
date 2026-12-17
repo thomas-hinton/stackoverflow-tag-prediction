@@ -1,0 +1,641 @@
+{
+  "schema_version": 1,
+  "tagger": "transformer",
+  "split": "test",
+  "metrics": {
+    "micro_f1": 0.48997772828507796,
+    "micro_precision": 0.534629404617254,
+    "micro_recall": 0.4522096608427544,
+    "macro_f1": 0.3424455241845751,
+    "precision_at_k": {
+      "1": 0.5902439024390244,
+      "3": 0.3203252032520325,
+      "5": 0.21560975609756097
+    },
+    "recall_at_k": {
+      "1": 0.44097560975609756,
+      "3": 0.6439837398373983,
+      "5": 0.7104336043360433
+    },
+    "mean_suggestions_per_question": 1.338211382113821,
+    "per_tag": {
+      ".net": {
+        "precision": 0.21212121212121213,
+        "recall": 0.2,
+        "f1": 0.20588235294117646,
+        "support": 35
+      },
+      "actionscript-3": {
+        "precision": 0.3333333333333333,
+        "recall": 0.375,
+        "f1": 0.35294117647058826,
+        "support": 8
+      },
+      "ajax": {
+        "precision": 0.6666666666666666,
+        "recall": 0.2222222222222222,
+        "f1": 0.3333333333333333,
+        "support": 9
+      },
+      "algorithm": {
+        "precision": 0.25,
+        "recall": 0.16666666666666666,
+        "f1": 0.2,
+        "support": 6
+      },
+      "android": {
+        "precision": 0.7777777777777778,
+        "recall": 0.4666666666666667,
+        "f1": 0.5833333333333334,
+        "support": 15
+      },
+      "apache": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "apache-flex": {
+        "precision": 1.0,
+        "recall": 0.875,
+        "f1": 0.9333333333333333,
+        "support": 8
+      },
+      "arrays": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 7
+      },
+      "asp.net": {
+        "precision": 0.5555555555555556,
+        "recall": 0.42857142857142855,
+        "f1": 0.4838709677419355,
+        "support": 35
+      },
+      "asp.net-mvc": {
+        "precision": 0.5625,
+        "recall": 0.5294117647058824,
+        "f1": 0.5454545454545454,
+        "support": 17
+      },
+      "authentication": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "c": {
+        "precision": 0.3333333333333333,
+        "recall": 0.375,
+        "f1": 0.35294117647058826,
+        "support": 16
+      },
+      "c#": {
+        "precision": 0.41304347826086957,
+        "recall": 0.5,
+        "f1": 0.4523809523809524,
+        "support": 76
+      },
+      "c++": {
+        "precision": 0.40540540540540543,
+        "recall": 0.5172413793103449,
+        "f1": 0.45454545454545453,
+        "support": 29
+      },
+      "class": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "cocoa": {
+        "precision": 0.375,
+        "recall": 0.5,
+        "f1": 0.42857142857142855,
+        "support": 6
+      },
+      "cocoa-touch": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "cookies": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "css": {
+        "precision": 0.5833333333333334,
+        "recall": 0.4666666666666667,
+        "f1": 0.5185185185185185,
+        "support": 15
+      },
+      "data-binding": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "database": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 9
+      },
+      "datetime": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "debugging": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "delphi": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 5
+      },
+      "django": {
+        "precision": 1.0,
+        "recall": 0.8181818181818182,
+        "f1": 0.9,
+        "support": 11
+      },
+      "eclipse": {
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "support": 6
+      },
+      "events": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "excel": {
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "f1": 0.5,
+        "support": 3
+      },
+      "facebook": {
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571428571428571,
+        "support": 3
+      },
+      "file": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "flash": {
+        "precision": 0.5,
+        "recall": 0.6666666666666666,
+        "f1": 0.5714285714285714,
+        "support": 6
+      },
+      "forms": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 5
+      },
+      "git": {
+        "precision": 0.6666666666666666,
+        "recall": 0.5,
+        "f1": 0.5714285714285714,
+        "support": 4
+      },
+      "google-app-engine": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666,
+        "support": 6
+      },
+      "html": {
+        "precision": 0.36363636363636365,
+        "recall": 0.32,
+        "f1": 0.3404255319148936,
+        "support": 25
+      },
+      "http": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "image": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 6
+      },
+      "internet-explorer": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "iphone": {
+        "precision": 0.5918367346938775,
+        "recall": 0.7837837837837838,
+        "f1": 0.6744186046511628,
+        "support": 37
+      },
+      "java": {
+        "precision": 0.58,
+        "recall": 0.5370370370370371,
+        "f1": 0.5576923076923077,
+        "support": 54
+      },
+      "javascript": {
+        "precision": 0.4,
+        "recall": 0.6,
+        "f1": 0.48,
+        "support": 40
+      },
+      "jquery": {
+        "precision": 0.7857142857142857,
+        "recall": 0.6666666666666666,
+        "f1": 0.7213114754098361,
+        "support": 33
+      },
+      "json": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "linq": {
+        "precision": 0.8,
+        "recall": 0.6666666666666666,
+        "f1": 0.7272727272727273,
+        "support": 6
+      },
+      "linq-to-sql": {
+        "precision": 0.5,
+        "recall": 0.5,
+        "f1": 0.5,
+        "support": 4
+      },
+      "linux": {
+        "precision": 1.0,
+        "recall": 0.2,
+        "f1": 0.3333333333333333,
+        "support": 5
+      },
+      "macos": {
+        "precision": 1.0,
+        "recall": 0.25,
+        "f1": 0.4,
+        "support": 4
+      },
+      "math": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "multithreading": {
+        "precision": 0.6666666666666666,
+        "recall": 0.25,
+        "f1": 0.36363636363636365,
+        "support": 8
+      },
+      "mysql": {
+        "precision": 0.5833333333333334,
+        "recall": 0.6086956521739131,
+        "f1": 0.5957446808510638,
+        "support": 23
+      },
+      "nhibernate": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 4
+      },
+      "objective-c": {
+        "precision": 0.3103448275862069,
+        "recall": 0.5,
+        "f1": 0.3829787234042553,
+        "support": 18
+      },
+      "oop": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 6
+      },
+      "oracle": {
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8,
+        "support": 3
+      },
+      "performance": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 6
+      },
+      "perl": {
+        "precision": 1.0,
+        "recall": 0.8,
+        "f1": 0.8888888888888888,
+        "support": 5
+      },
+      "php": {
+        "precision": 0.6567164179104478,
+        "recall": 0.6376811594202898,
+        "f1": 0.6470588235294118,
+        "support": 69
+      },
+      "python": {
+        "precision": 0.631578947368421,
+        "recall": 0.6857142857142857,
+        "f1": 0.6575342465753424,
+        "support": 35
+      },
+      "qt": {
+        "precision": 1.0,
+        "recall": 0.3333333333333333,
+        "f1": 0.5,
+        "support": 3
+      },
+      "regex": {
+        "precision": 1.0,
+        "recall": 0.5555555555555556,
+        "f1": 0.7142857142857143,
+        "support": 9
+      },
+      "ruby": {
+        "precision": 0.7272727272727273,
+        "recall": 0.8,
+        "f1": 0.7619047619047619,
+        "support": 10
+      },
+      "ruby-on-rails": {
+        "precision": 0.5882352941176471,
+        "recall": 0.625,
+        "f1": 0.6060606060606061,
+        "support": 16
+      },
+      "security": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 5
+      },
+      "sharepoint": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666,
+        "support": 4
+      },
+      "silverlight": {
+        "precision": 1.0,
+        "recall": 0.25,
+        "f1": 0.4,
+        "support": 4
+      },
+      "sockets": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "spring": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "sql": {
+        "precision": 0.4166666666666667,
+        "recall": 0.5,
+        "f1": 0.45454545454545453,
+        "support": 20
+      },
+      "sql-server": {
+        "precision": 0.5,
+        "recall": 0.42857142857142855,
+        "f1": 0.46153846153846156,
+        "support": 14
+      },
+      "sql-server-2005": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 5
+      },
+      "sqlite": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "string": {
+        "precision": 0.4,
+        "recall": 0.25,
+        "f1": 0.3076923076923077,
+        "support": 8
+      },
+      "svn": {
+        "precision": 0.75,
+        "recall": 0.75,
+        "f1": 0.75,
+        "support": 4
+      },
+      "swing": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 3
+      },
+      "user-interface": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "vb.net": {
+        "precision": 0.6666666666666666,
+        "recall": 0.4444444444444444,
+        "f1": 0.5333333333333333,
+        "support": 9
+      },
+      "visual-c++": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "visual-studio": {
+        "precision": 0.6666666666666666,
+        "recall": 0.3333333333333333,
+        "f1": 0.4444444444444444,
+        "support": 6
+      },
+      "visual-studio-2008": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 5
+      },
+      "web-services": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "winapi": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 5
+      },
+      "windows": {
+        "precision": 0.4444444444444444,
+        "recall": 0.5,
+        "f1": 0.47058823529411764,
+        "support": 8
+      },
+      "winforms": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 5
+      },
+      "wpf": {
+        "precision": 0.75,
+        "recall": 0.46153846153846156,
+        "f1": 0.5714285714285714,
+        "support": 13
+      },
+      "xcode": {
+        "precision": 1.0,
+        "recall": 0.14285714285714285,
+        "f1": 0.25,
+        "support": 7
+      },
+      "xml": {
+        "precision": 0.8333333333333334,
+        "recall": 0.5555555555555556,
+        "f1": 0.6666666666666666,
+        "support": 9
+      }
+    }
+  },
+  "conventions": {
+    "averaging": "micro-* pool every (Question, Supported tag) decision; macro-F1 is the unweighted mean of the per-Tag F1 over all Supported tags.",
+    "zero_division": "A precision, recall or F1 whose denominator is 0 counts as 0, never as an error: a Supported tag with no true and no predicted example has F1 = 0 and still counts in macro-F1.",
+    "suggestions": "Predicted Tags are the Suggestion list given by the Suggestion policy at the Tagger's Score cut-off (at least 1, at most 5 Suggestions).",
+    "at_k": "precision@k and recall@k use the top k Tags ranked by Score, independent of the Score cut-off: P@k = |top-k ∩ true| / k and R@k = |top-k ∩ true| / |true|, each averaged over Questions."
+  },
+  "score_cutoff": 0.27,
+  "validation_micro_f1": 0.524701873935264,
+  "frequency_cutoff": 20,
+  "n_supported_tags": 86,
+  "split_sizes": {
+    "train": 2870,
+    "validation": 615,
+    "test": 615
+  },
+  "hyperparameters": {
+    "checkpoint": "distilbert-base-uncased",
+    "learning_rate": 0.0001,
+    "batch_size": 16,
+    "epochs": 10,
+    "warmup_ratio": 0.1,
+    "weight_decay": 0.01,
+    "patience": 2,
+    "max_length_percentile": 99.0,
+    "inference_batch_size": 128,
+    "num_threads": 2
+  },
+  "seed": 42,
+  "training_seconds": 1376.435,
+  "training_details": {
+    "max_length": 29,
+    "best_epoch": 9,
+    "epochs_run": 10,
+    "history": [
+      {
+        "epoch": 1,
+        "loss": 0.291438,
+        "validation_micro_f1": 0.132009,
+        "elapsed_seconds": 137.3
+      },
+      {
+        "epoch": 2,
+        "loss": 0.084638,
+        "validation_micro_f1": 0.138377,
+        "elapsed_seconds": 277.9
+      },
+      {
+        "epoch": 3,
+        "loss": 0.080382,
+        "validation_micro_f1": 0.340882,
+        "elapsed_seconds": 417.0
+      },
+      {
+        "epoch": 4,
+        "loss": 0.066184,
+        "validation_micro_f1": 0.440483,
+        "elapsed_seconds": 549.6
+      },
+      {
+        "epoch": 5,
+        "loss": 0.051391,
+        "validation_micro_f1": 0.470842,
+        "elapsed_seconds": 689.4
+      },
+      {
+        "epoch": 6,
+        "loss": 0.040975,
+        "validation_micro_f1": 0.49795,
+        "elapsed_seconds": 818.4
+      },
+      {
+        "epoch": 7,
+        "loss": 0.033369,
+        "validation_micro_f1": 0.512026,
+        "elapsed_seconds": 960.7
+      },
+      {
+        "epoch": 8,
+        "loss": 0.027825,
+        "validation_micro_f1": 0.523615,
+        "elapsed_seconds": 1090.7
+      },
+      {
+        "epoch": 9,
+        "loss": 0.024249,
+        "validation_micro_f1": 0.524702,
+        "elapsed_seconds": 1230.2
+      },
+      {
+        "epoch": 10,
+        "loss": 0.022207,
+        "validation_micro_f1": 0.522563,
+        "elapsed_seconds": 1361.2
+      }
+    ]
+  },
+  "git_commit": "c4bf8d18f3cfed5c6888dea0cc4ab017b96cde82",
+  "package_version": "0.1.0",
+  "tagger_package_version": "0.1.0",
+  "tagger_created_at": "2026-12-17T20:22:42+00:00",
+  "created_at": "2026-12-17T20:45:44+00:00"
+}

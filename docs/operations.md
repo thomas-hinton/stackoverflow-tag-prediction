@@ -132,8 +132,12 @@ pandas) and the package's (scikit-learn, scipy); Compose caps its memory at 512 
 [Render](https://render.com) hosts the demo for free: the light API image and the demo image
 run as two web services, pulled from GHCR as they are (nothing is built on Render). The
 [`render.yaml`](../render.yaml) Blueprint at the repository root declares them, so deploying
-takes a few clicks and no secret. The project's own deployment, made by following this guide
-with v1.2.0, is live at <https://so-tagger-demo.onrender.com> (API: <https://so-tagger-api.onrender.com>).
+takes a few clicks and no secret. The project's own deployment, made by following this guide,
+is live at <https://so-tagger-demo.onrender.com> (API: <https://so-tagger-api.onrender.com>).
+
+<!-- operations-deployed-version:start -->
+Latest deployed version: **[v1.3.0](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases/tag/v1.3.0)**. `curl -s https://so-tagger-api.onrender.com/health` shows the version the API actually serves.
+<!-- operations-deployed-version:end -->
 
 | Service | Image | Health check | Port |
 | --- | --- | --- | --- |

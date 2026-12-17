@@ -6,7 +6,7 @@ images. The conventions for branches, commits and pull requests are in the
 
 ## Running the checks
 
-Type checking covers the demo UI and the `docs-screenshots` and `report-charts` commands, so
+Type checking covers the demo UI and the `docs-screenshots`, `report-charts` and `docs` commands, so
 install the `demo` extra and the `docs` group first, as CI does:
 `uv sync --extra transformer --extra demo --group docs`.
 
@@ -43,12 +43,17 @@ uv sync --group explore
 uv run jupyter lab notebooks/
 ```
 
-## Report tables and charts
+## Generated documentation blocks
 
-The tables and charts of the [comparison report](report.md) are generated from the metrics
-files of a Release by `so-tagger report-tables` and `so-tagger report-charts`; the charts need
-matplotlib, from the `docs` group. `scripts/refresh_report.sh vX.Y.Z` runs both on a Release;
-see [Regenerating this report](report.md#regenerating-this-report).
+Parts of the [comparison report](report.md), the README and the
+[operations guide](operations.md) are generated from the metrics files of a Release by
+`so-tagger docs`: the text between a `<!-- NAME:start -->` line and a `<!-- NAME:end -->` line
+is rewritten, everything else is left as it is. Never edit inside the markers by hand: change
+the generator in `src/so_tagger/release_docs.py` instead. The report's charts need matplotlib,
+from the `docs` group (`--no-charts` skips them). `scripts/refresh_report.sh vX.Y.Z` downloads a
+Release's metrics files and runs the command; see
+[Regenerating this report](report.md#regenerating-this-report). `so-tagger report-tables` and
+`so-tagger report-charts` still print the tables and draw the charts alone.
 
 ## Documentation screenshots
 
