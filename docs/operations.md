@@ -406,7 +406,7 @@ gh run watch
 | Input | Meaning |
 | --- | --- |
 | `version` | Required. The version to release, `MAJOR.MINOR.PATCH` without the `v` (e.g. `0.2.0`); the Release is tagged `v0.2.0`. The run fails at once if it is not semantic versioning or if the tag or Release already exists. |
-| `dry_run` | Default `false`. When `true`, every job runs, Release notes included, except creating the Release, so the CD workflow does not run either. Use it to try a change before releasing it. |
+| `dry_run` | Default `false`. When `true`, every job runs, Release notes included, except the publish block that creates the Release, so the CD workflow does not run either. Use it to try a change before releasing it. |
 | `taggers` | Default `both`. `linear` or `transformer` trains that Tagger only, to debug it without waiting for the other. A Release always holds both Taggers, so any value but `both` **forces a dry run**, whatever `dry_run` says. |
 
 The next morning, the run has one of two outcomes:
@@ -418,41 +418,68 @@ The next morning, the run has one of two outcomes:
 
 ### Job graph
 
+CT is the manual entry point of two reusable building blocks, which other workflows can call
+through `workflow_call`: the **train** block
+([`ct-train.yml`](../.github/workflows/ct-train.yml)) and the **publish** block
+([`ct-publish.yml`](../.github/workflows/ct-publish.yml)).
+
 ```mermaid
 flowchart LR
-    dispatch(["workflow_dispatch<br/>version, dry_run, taggers"]) --> prepare["prepare<br/>validate inputs,<br/>reproducibility check"]
-    prepare --> linear["train-linear<br/>train, evaluate, package, gate"]
-    prepare --> transformer["train-transformer<br/>train, evaluate, package, gate"]
-    linear --> release{"release<br/>both gates passed?"}
-    transformer --> release
-    release -->|"not a dry run"| deliver["deliver<br/>CD workflow:<br/>image vX.Y.Z on GHCR"]
-    linear -.-> artifacts[("Workflow artifacts<br/>&lt;kind&gt;-tagger-vX.Y.Z")]
+    dispatch(["workflow_dispatch<br/>version, dry_run, taggers"]) --> inputs["inputs<br/>validate, main only,<br/>one Tagger = dry run"]
+    subgraph train ["train block (ct-train.yml): any ref, never releases"]
+        prepare["prepare<br/>tag not taken,<br/>reproducibility check"]
+        prepare --> linear["train-linear<br/>train, evaluate, package, gate"]
+        prepare --> transformer["train-transformer<br/>train, evaluate, package, gate"]
+        linear --> results["results<br/>gate verdicts,<br/>Release notes"]
+        transformer --> results
+    end
+    inputs --> prepare
+    results --> publish{"publish block (ct-publish.yml)<br/>both gates passed,<br/>not a dry run?"}
+    publish --> deliver["deliver<br/>CD workflow:<br/>image vX.Y.Z on GHCR"]
+    linear -.-> artifacts[("Workflow artifacts<br/>&lt;kind&gt;-tagger-vX.Y.Z,<br/>release-notes-vX.Y.Z")]
     transformer -.-> artifacts
+    results -.-> artifacts
+    artifacts -.-> publish
 ```
 
-*The two training jobs run side by side; the release job waits for both and runs only when both
-passed their gate, and the image is built only from a published Release.*
+*The two training jobs run side by side; the publish block runs only when the whole train block
+succeeded, and the image is built only from a published Release.*
 
-1. **prepare** validates the inputs (semantic versioning, `main` unless a dry run, tag and
-   Release not taken), then regenerates the split from the committed raw dataset and
-   `config.toml` with `prepare` and `split`: the run fails if `data/splits/` differs from the
-   committed files.
-2. **train-linear** and **train-transformer** run in parallel. Each one trains its Tagger,
-   evaluates it on the test split, packages the Release assets and runs the quality gate:
-   `so-tagger gate` compares the test micro-F1 with the floor of the Tagger kind in
-   `[quality_gate.min_test_micro_f1]` of `config.toml` (see [Quality-gate
-   floors](#quality-gate-floors)). One Tagger failing does not stop the other, so every run
-   gives both verdicts.
-3. **release** runs only when both training jobs succeeded. It downloads both workflow
-   artifacts, writes the Release notes with `so-tagger release-notes` (a side-by-side table of
-   both Taggers' test metrics, Score cut-offs and training times, then the frequency cut-off,
-   the dataset sizes, the commit and a link to the run) and, unless the run is a dry run,
-   creates the Release from `main` with the four assets.
+1. **inputs** validates the inputs (semantic versioning, `main` unless a dry run) and forces a
+   dry run when only one Tagger is trained.
+2. The **train** block runs on any ref, a pull request branch included, and never creates a tag
+   or a Release:
+   - **prepare** checks that the tag and Release are not taken, then regenerates the split from
+     the committed raw dataset and `config.toml` with `prepare` and `split`: the run fails if
+     `data/splits/` differs from the committed files.
+   - **train-linear** and **train-transformer** run in parallel on the commit **prepare**
+     resolved. Each one trains its Tagger, evaluates it on the test split, packages the Release
+     assets and runs the quality gate: `so-tagger gate` compares the test micro-F1 with the floor
+     of the Tagger kind in `[quality_gate.min_test_micro_f1]` of `config.toml` (see
+     [Quality-gate floors](#quality-gate-floors)). One Tagger failing does not stop the other, so
+     every run gives both verdicts.
+   - **results** always runs: it reads each Tagger's gate verdict (`passed`, `failed` or
+     `not-run`) back from the artifacts and writes the Release notes with
+     `so-tagger release-notes` (a side-by-side table of both Taggers' test metrics, Score
+     cut-offs and training times, then the frequency cut-off, the dataset sizes, the commit and
+     a link to the run), shown in its job summary and uploaded as `release-notes-vX.Y.Z`.
+
+   Its outputs are the run id holding the artifacts, the commit trained on, the result of the
+   reproducibility check and both gate verdicts.
+3. The **publish** block runs only when the train block succeeded and the run is not a dry run.
+   Given the run id, the Release tag and a target commit, it downloads that run's artifacts and
+   creates the Release on the target commit with the four assets. It refuses a commit that is
+   not on `main`, a tag or Release that already exists, and artifacts missing either Tagger. It
+   uses the default `GITHUB_TOKEN`, so no `release` event fires.
 4. **deliver** calls the [CD workflow](#continuous-delivery), which builds, smoke-tests and
    pushes the full image (`vX.Y.Z`, `latest`) and the light image (`vX.Y.Z-linear`,
    `latest-linear`) to GHCR.
 5. **summary** always runs last: its job summary shows both Taggers' headline metrics, their
    gate results and the Release link.
+
+The blocks declare no concurrency group of their own: a called workflow declaring its caller's
+group deadlocks. Every workflow calling them holds the `ct` group without cancelling a run in
+progress, so two trainings never overlap.
 
 The **train-transformer** job fine-tunes DistilBERT on CPU, so it is long. It has a 330-minute
 timeout, within GitHub's 6-hour job limit. It caches the `uv` environment and the Hugging Face
@@ -516,13 +543,14 @@ Open the run's **summary**. Its table has one row per Tagger:
 
 - `Quality gate failed for the transformer Tagger: test micro-F1 0.1234 is below the floor
   0.2000 (difference -0.0766).` means that Tagger trained correctly but scored below its floor.
-  The release job is skipped, so nothing is published. Download its workflow artifact
+  The publish block is skipped, so nothing is published. Download its workflow artifact
   (`transformer-tagger-vX.Y.Z`: the packaged Tagger, its metrics file and the gate result) to
   inspect it, then fix the Tagger or, if the floor is wrong, the floor in `config.toml`.
 - `not reached: see the failed step` or `not run, or stopped before evaluation` means a job
   failed before the gate (training error, timeout): open that job's log.
-- If **prepare** failed, no Tagger was trained: the inputs were rejected or the split is not
-  reproducible, and the error annotation says which.
+- If **inputs** or the train block's **prepare** failed, no Tagger was trained: the inputs were
+  rejected, the tag is taken or the split is not reproducible, and the error annotation says
+  which.
 
 Whatever the outcome, each training job uploads what it produced as a workflow artifact named
 `<kind>-tagger-vX.Y.Z`. Published Releases appear on the

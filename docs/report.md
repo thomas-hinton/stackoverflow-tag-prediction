@@ -476,12 +476,12 @@ flowchart LR
 | --- | --- |
 | Conventions: issue per change, branch naming, Conventional Commits, squash merge, protected `main` | [README, Contributing](../README.md#contributing) |
 | CI on every pull request and push to `main` | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) |
-| CT: train, evaluate, gate and release both Taggers | [`.github/workflows/ct.yml`](../.github/workflows/ct.yml) |
+| CT: train, evaluate, gate and release both Taggers | [`.github/workflows/ct.yml`](../.github/workflows/ct.yml), chaining the reusable [train](../.github/workflows/ct-train.yml) and [publish](../.github/workflows/ct-publish.yml) blocks |
 | CD: build, smoke-test and push the API image and the demo image of a Release | [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) |
 | Demo UI: a Streamlit thin client of the API, in its own image without Tagger or PyTorch | [README, Demo](../README.md#demo), [operations guide](operations.md#the-demo-image) |
 | Public demo: the light API image and the demo image on Render's free plan, Linear tagger only | [https://so-tagger-demo.onrender.com](https://so-tagger-demo.onrender.com), [operations guide](operations.md#deploying-on-render) |
 | Releases, each with both Taggers and their metrics files | [Releases page](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases) |
-| Decisions | [ADR 0001](adr/0001-distilbert-fine-tuned-on-cpu.md) (DistilBERT on CPU), [ADR 0002](adr/0002-github-releases-for-model-artifacts.md) (Releases for Taggers), [ADR 0003](adr/0003-supported-tag-frequency-cutoff.md) (Supported tags), [ADR 0004](adr/0004-iteratively-stratified-frozen-split.md) (frozen split) |
+| Decisions | [ADR 0001](adr/0001-distilbert-fine-tuned-on-cpu.md) (DistilBERT on CPU), [ADR 0002](adr/0002-github-releases-for-model-artifacts.md) (Releases for Taggers), [ADR 0003](adr/0003-supported-tag-frequency-cutoff.md) (Supported tags), [ADR 0004](adr/0004-iteratively-stratified-frozen-split.md) (frozen split), [ADR 0005](adr/0005-split-frozen-per-release.md) (split frozen per Release) |
 
 ![The GitHub Actions page of the successful CT run that produced v1.0.0: status Success, total duration 35 min 20 s, 4 artifacts, and the job graph prepare, then a train matrix of 2 jobs, then release, then deliver / image and summary, every job with a green check.](images/screenshots/github-ct-run.png)
 

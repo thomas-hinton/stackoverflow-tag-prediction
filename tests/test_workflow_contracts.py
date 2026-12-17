@@ -1,0 +1,174 @@
+"""Seam 10 style: the CT workflows, read as GitHub reads them.
+
+A workflow run cannot be started from the tests: they check the contracts between the manual CT
+entry point, its two reusable building blocks (train and publish) and the CD workflow, so that a
+change on either side of a `workflow_call` cannot silently break a training run or a Release.
+"""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOWS = ROOT / ".github" / "workflows"
+
+CT = "ct.yml"
+TRAIN = "ct-train.yml"
+PUBLISH = "ct-publish.yml"
+CD = "cd.yml"
+
+Workflow = dict[str, Any]
+
+
+def load(name: str) -> Workflow:
+    raw: dict[Any, Any] = yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+    # YAML 1.1 reads the bare key `on` as the boolean true.
+    return {("on" if key is True else key): value for key, value in raw.items()}
+
+
+def calls(workflow: Workflow) -> dict[str, dict[str, Any]]:
+    """The jobs of a workflow that call a local reusable workflow, by called file name."""
+    return {
+        Path(job["uses"]).name: job
+        for job in workflow["jobs"].values()
+        if job.get("uses", "").startswith("./.github/workflows/")
+    }
+
+
+def job_calling(workflow: Workflow, called: str) -> tuple[str, dict[str, Any]]:
+    for job_id, job in workflow["jobs"].items():
+        if Path(job.get("uses", "")).name == called:
+            return job_id, job
+    raise AssertionError(f"No job calls {called}")
+
+
+def test_the_manual_ct_inputs_and_their_defaults_are_unchanged() -> None:
+    triggers = load(CT)["on"]
+
+    assert set(triggers) == {"workflow_dispatch"}
+    inputs = {
+        name: {key: value for key, value in spec.items() if key != "description"}
+        for name, spec in triggers["workflow_dispatch"]["inputs"].items()
+    }
+    assert inputs == {
+        "version": {"required": True, "type": "string"},
+        "dry_run": {"required": False, "type": "boolean", "default": False},
+        "taggers": {
+            "required": False,
+            "type": "choice",
+            "options": ["both", "linear", "transformer"],
+            "default": "both",
+        },
+    }
+
+
+def test_the_train_block_is_callable_with_a_release_tag_the_taggers_and_a_ref() -> None:
+    call = load(TRAIN)["on"]["workflow_call"]
+
+    assert set(load(TRAIN)["on"]) == {"workflow_call"}
+    assert call["inputs"]["release_tag"]["required"] is True
+    assert call["inputs"]["taggers"]["default"] == "both"
+    assert call["inputs"]["ref"]["required"] is False
+    assert set(call["outputs"]) >= {
+        "run_id",
+        "commit",
+        "split_check",
+        "linear_gate",
+        "transformer_gate",
+    }
+
+
+def test_the_publish_block_is_callable_with_a_run_id_a_release_tag_and_a_target_commit() -> None:
+    call = load(PUBLISH)["on"]["workflow_call"]
+
+    assert set(load(PUBLISH)["on"]) == {"workflow_call"}
+    assert {name for name, spec in call["inputs"].items() if spec["required"]} == {
+        "run_id",
+        "release_tag",
+        "target",
+    }
+    assert "released" in call["outputs"]
+
+
+@pytest.mark.parametrize("block", [TRAIN, PUBLISH])
+def test_each_block_output_reads_a_job_of_that_block(block: str) -> None:
+    workflow = load(block)
+
+    for name, output in workflow["on"]["workflow_call"]["outputs"].items():
+        job_id = output["value"].split("jobs.", 1)[1].split(".", 1)[0]
+        assert job_id in workflow["jobs"], f"{block} output {name} reads an unknown job"
+
+
+def test_the_train_block_never_creates_a_tag_or_a_release() -> None:
+    text = (WORKFLOWS / TRAIN).read_text(encoding="utf-8")
+
+    assert load(TRAIN)["permissions"] == {"contents": "read"}
+    for command in ("gh release create", "git tag", "git push"):
+        assert command not in text
+
+
+def test_the_publish_block_releases_with_the_default_token_so_no_release_event_fires() -> None:
+    workflow = load(PUBLISH)
+    text = (WORKFLOWS / PUBLISH).read_text(encoding="utf-8")
+
+    assert "secrets." not in text
+    assert all(job["env"]["GH_TOKEN"] == "${{ github.token }}" for job in workflow["jobs"].values())
+    assert "gh release create" in text
+
+
+def test_ct_holds_the_ct_concurrency_group_without_cancellation() -> None:
+    assert load(CT)["concurrency"] == {"group": "ct", "cancel-in-progress": False}
+
+
+@pytest.mark.parametrize("block", [TRAIN, PUBLISH])
+def test_the_blocks_run_in_their_callers_ct_concurrency_group(block: str) -> None:
+    # A called workflow declaring its caller's group deadlocks: GitHub cancels the run. The
+    # blocks declare none, and every workflow calling them holds `ct` without cancellation.
+    workflow = load(block)
+    assert "concurrency" not in workflow
+    assert all("concurrency" not in job for job in workflow["jobs"].values())
+
+    callers = [path.name for path in WORKFLOWS.glob("*.yml") if block in calls(load(path.name))]
+    assert callers
+    for caller in callers:
+        assert load(caller)["concurrency"] == {"group": "ct", "cancel-in-progress": False}
+
+
+@pytest.mark.parametrize("called", [TRAIN, PUBLISH, CD])
+def test_every_call_from_ct_passes_the_inputs_the_called_workflow_declares(called: str) -> None:
+    _, job = job_calling(load(CT), called)
+    declared = load(called)["on"]["workflow_call"]["inputs"]
+    given = set(job.get("with", {}))
+
+    assert given <= set(declared)
+    assert {name for name, spec in declared.items() if spec.get("required")} <= given
+
+
+def test_ct_publishes_the_run_it_trained_on_its_own_commit() -> None:
+    ct = load(CT)
+    train_id, _ = job_calling(ct, TRAIN)
+    _, publish = job_calling(ct, PUBLISH)
+
+    assert train_id in publish["needs"]
+    assert publish["with"]["run_id"] == f"${{{{ needs.{train_id}.outputs.run_id }}}}"
+    assert publish["with"]["target"] == f"${{{{ needs.{train_id}.outputs.commit }}}}"
+    assert "dry_run" in publish["if"]
+
+
+def test_ct_calls_cd_with_the_release_tag_after_a_release() -> None:
+    ct = load(CT)
+    publish_id, _ = job_calling(ct, PUBLISH)
+    _, deliver = job_calling(ct, CD)
+
+    assert publish_id in deliver["needs"]
+    assert f"needs.{publish_id}.outputs.released == 'true'" in deliver["if"]
+    assert "release_tag" in deliver["with"]["release_tag"]
+
+
+def test_publish_is_granted_what_it_declares() -> None:
+    # A called workflow can only narrow the permissions of the job calling it.
+    _, job = job_calling(load(CT), PUBLISH)
+
+    assert job["permissions"] == load(PUBLISH)["permissions"]
