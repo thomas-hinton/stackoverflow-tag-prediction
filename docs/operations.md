@@ -458,14 +458,15 @@ succeeded, and the image is built only from a published Release.*
      of the Tagger kind in `[quality_gate.min_test_micro_f1]` of `config.toml` (see
      [Quality-gate floors](#quality-gate-floors)). One Tagger failing does not stop the other, so
      every run gives both verdicts.
-   - **results** always runs: it reads each Tagger's gate verdict (`passed`, `failed` or
-     `not-run`) back from the artifacts and writes the Release notes with
+   - **results** runs unless the run is cancelled: it reads each Tagger's gate verdict
+     (`passed`, `failed` or `not-run`) back from the artifacts and, when every Tagger trained
+     and passed its gate, writes the Release notes with
      `so-tagger release-notes` (a side-by-side table of both Taggers' test metrics, Score
      cut-offs and training times, then the frequency cut-off, the dataset sizes, the commit and
      a link to the run), shown in its job summary and uploaded as `release-notes-vX.Y.Z`.
 
-   Its outputs are the run id holding the artifacts, the commit trained on, the result of the
-   reproducibility check and both gate verdicts.
+   Its outputs are the run id holding the artifacts, the commit trained on, the result of
+   **prepare** and both gate verdicts.
 3. The **publish** block runs only when the train block succeeded and the run is not a dry run.
    Given the run id, the Release tag and a target commit, it downloads that run's artifacts and
    creates the Release on the target commit with the four assets. It refuses a commit that is

@@ -74,7 +74,7 @@ def test_the_train_block_is_callable_with_a_release_tag_the_taggers_and_a_ref() 
     assert set(call["outputs"]) >= {
         "run_id",
         "commit",
-        "split_check",
+        "prepared",
         "linear_gate",
         "transformer_gate",
     }
@@ -162,9 +162,11 @@ def test_ct_calls_cd_with_the_release_tag_after_a_release() -> None:
     publish_id, _ = job_calling(ct, PUBLISH)
     _, deliver = job_calling(ct, CD)
 
+    _, publish = job_calling(ct, PUBLISH)
+
     assert publish_id in deliver["needs"]
     assert f"needs.{publish_id}.outputs.released == 'true'" in deliver["if"]
-    assert "release_tag" in deliver["with"]["release_tag"]
+    assert deliver["with"]["release_tag"] == publish["with"]["release_tag"]
 
 
 def test_publish_is_granted_what_it_declares() -> None:

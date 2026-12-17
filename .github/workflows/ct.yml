@@ -127,14 +127,14 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.inputs.outputs.release_tag }}
           DRY_RUN: ${{ needs.inputs.outputs.dry_run }}
-          SPLIT_CHECK: ${{ needs.train.outputs.split_check }}
+          PREPARED: ${{ needs.train.outputs.prepared }}
           RELEASED: ${{ needs.publish.outputs.released }}
         run: |
           {
             echo "## Training ${RELEASE_TAG:-(invalid version)}"
             echo
-            if [ -z "$RELEASE_TAG" ] || [ "$SPLIT_CHECK" = "failure" ]; then
-              echo "**The inputs or the split reproducibility check failed**: no Tagger was trained."
+            if [ -z "$RELEASE_TAG" ] || { [ -n "$PREPARED" ] && [ "$PREPARED" != "success" ]; }; then
+              echo "**The prepare job failed** (inputs, tag already taken or reproducibility check): no Tagger was trained."
               exit 0
             fi
             echo "| Tagger | micro-F1 | P@1 | R@5 | Training time | Quality gate |"

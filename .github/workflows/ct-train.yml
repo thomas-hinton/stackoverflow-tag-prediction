@@ -36,9 +36,9 @@ on:
       commit:
         description: "Commit the Taggers were trained on"
         value: ${{ jobs.prepare.outputs.commit }}
-      split_check:
-        description: "Result of the input validation and split reproducibility check (success or failure)"
-        value: ${{ jobs.results.outputs.split_check }}
+      prepared:
+        description: "Result of the prepare job: inputs valid, tag free and split reproducible (success, failure or cancelled)"
+        value: ${{ jobs.results.outputs.prepared }}
       linear_gate:
         description: "Quality-gate verdict of the Linear tagger: passed, failed or not-run"
         value: ${{ jobs.results.outputs.linear_gate }}
@@ -234,16 +234,17 @@ jobs:
           if-no-files-found: warn
 
   # Matrix jobs cannot expose one output per Tagger: this job reads the verdicts back from the
-  # artifacts, and writes the Release notes the publish block will use.
+  # artifacts and, once every Tagger trained and passed, writes the Release notes the publish
+  # block will use.
   results:
     name: results
     needs: [prepare, train]
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       run_id: ${{ github.run_id }}
-      split_check: ${{ needs.prepare.result }}
+      prepared: ${{ needs.prepare.result }}
       linear_gate: ${{ steps.verdicts.outputs.linear }}
       transformer_gate: ${{ steps.verdicts.outputs.transformer }}
     env:
@@ -274,7 +275,7 @@ jobs:
           done
 
       - name: Install uv
-        if: ${{ hashFiles('metrics/*-test.json') != '' }}
+        if: ${{ needs.train.result == 'success' }}
         uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
@@ -282,7 +283,7 @@ jobs:
 
       # Dry runs included: the notes land in the job summary so a run can be read before release.
       - name: Write the Release notes
-        if: ${{ hashFiles('metrics/*-test.json') != '' }}
+        if: ${{ needs.train.result == 'success' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -295,7 +296,7 @@ jobs:
           cat "$NOTES" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the Release notes
-        if: ${{ hashFiles('metrics/*-test.json') != '' }}
+        if: ${{ needs.train.result == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: release-notes-${{ inputs.release_tag }}
