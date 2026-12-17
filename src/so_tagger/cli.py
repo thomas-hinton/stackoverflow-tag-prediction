@@ -14,14 +14,24 @@ import uvicorn
 
 from so_tagger import __version__
 from so_tagger.api import create_app, load_taggers
+from so_tagger.collection import (
+    API_URL,
+    KEYLESS_QUOTA,
+    CollectionError,
+    StackExchangeApi,
+    check_caps,
+    collect_questions,
+)
 from so_tagger.comparison import ComparisonError, compare_with_production
 from so_tagger.config import DEFAULT_CONFIG_PATH, ConfigError, load_config
 from so_tagger.dataset import (
     DatasetError,
+    append_raw_questions,
     prepare_questions,
     read_prepared,
     read_questions,
     read_raw_questions,
+    read_tag_ids,
     write_prepared,
 )
 from so_tagger.demo import (
@@ -54,6 +64,7 @@ DEFAULT_RELEASE_DIR = Path("dist")
 DEFAULT_REPORT_CHARTS_DIR = Path("docs/images/report")
 DEFAULT_COMPARISON_PATH = DEFAULT_METRICS_DIR / "comparison.json"
 DEFAULT_COMPARISON_TABLE_PATH = DEFAULT_METRICS_DIR / "comparison.md"
+STACKEXCHANGE_KEY_ENV = "STACKEXCHANGE_KEY"
 
 app = typer.Typer(
     help="Suggest Tags for a StackOverflow Question from its Title.",
@@ -103,6 +114,7 @@ def _user_errors() -> Iterator[None]:
     try:
         yield
     except (
+        CollectionError,
         ComparisonError,
         ConfigError,
         DatasetError,
@@ -152,6 +164,67 @@ def main(
 ) -> None:
     """Suggest Tags for a StackOverflow Question from its Title."""
     _show_progress_messages()
+
+
+@app.command()
+def collect(
+    count: Annotated[
+        int | None,
+        typer.Option(
+            min=1,
+            help="Questions to collect. Defaults to `default_questions` in [collection].",
+        ),
+    ] = None,
+    raw: Annotated[
+        Path,
+        typer.Option(help="Raw dataset CSV to append the collected Questions to.", dir_okay=False),
+    ] = DEFAULT_RAW_PATH,
+    config: ConfigOption = DEFAULT_CONFIG_PATH,
+    api_url: Annotated[
+        str, typer.Option(envvar="STACKEXCHANGE_API_URL", help="StackExchange API base URL.")
+    ] = API_URL,
+) -> None:
+    """Grow the raw dataset with StackOverflow Questions from the StackExchange API.
+
+    Walks back in time from the oldest Question in the dataset, keeping Questions whose score
+    reaches `min_score` in [collection], with any Tags, and appends them in the raw format,
+    skipping post ids the dataset already holds. Runs above the per-run cap, or that would take
+    the dataset above the total cap, are refused before any request. Sends the key in the
+    STACKEXCHANGE_KEY environment variable when it is set. Collecting fewer Questions than asked
+    is a warning; collecting none fails and leaves the dataset untouched.
+    """
+    with _user_errors():
+        settings = load_config(config).collection
+        requested = settings.default_questions if count is None else count
+        if not raw.is_file():
+            raise DatasetError(f"Raw dataset not found: {raw}")
+        questions = read_raw_questions(raw)
+        check_caps(requested, len(questions), settings)
+        key = os.environ.get(STACKEXCHANGE_KEY_ENV) or None
+        if key is None:
+            typer.echo(
+                f"Warning: {STACKEXCHANGE_KEY_ENV} is not set: the StackExchange API allows "
+                f"about {KEYLESS_QUOTA} requests a day without a key.",
+                err=True,
+            )
+        collection = collect_questions(
+            StackExchangeApi(api_url, key), questions, requested, settings.min_score
+        )
+        if not collection.new:
+            reason = f": {collection.stop_reason}" if collection.stop_reason else ""
+            raise CollectionError(
+                f"No new Question collected{reason}. The raw dataset is unchanged.\n"
+                + collection.report()
+            )
+        append_raw_questions(raw, (item.question for item in collection.new), read_tag_ids(raw))
+    typer.echo(collection.report())
+    if len(collection.new) < requested:
+        typer.echo(
+            f"Warning: collected {len(collection.new)} of the {requested} Questions asked for: "
+            f"{collection.stop_reason}.",
+            err=True,
+        )
+    typer.echo(f"Raw dataset updated: {raw}")
 
 
 @app.command()

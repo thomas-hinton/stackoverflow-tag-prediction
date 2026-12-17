@@ -1,0 +1,17 @@
+{
+ "items": [
+  {
+   "tags": [
+    "php"
+   ],
+   "score": 0,
+   "last_activity_date": 1262305231,
+   "creation_date": 1262304018,
+   "question_id": 1987528,
+   "title": "Is it possible to execute the procedure of a function in the scope of the caller?"
+  }
+ ],
+ "has_more": false,
+ "quota_max": 300,
+ "quota_remaining": 298
+}

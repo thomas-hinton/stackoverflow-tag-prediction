@@ -7,11 +7,15 @@ them are documented in ``notebooks/01_data_exploration.ipynb``:
 - ``tag_position`` has gaps and does not always start at 0, so it is only used to order a
   Question's Tags, never as an index;
 - no duplicated (Question, Tag) pair, no Title disagreement within a Question and a one-to-one
-  ``tag_id`` / ``tag_name`` mapping are asserted on load, so a new export that breaks them fails.
+  ``tag_id`` / ``tag_name`` mapping are asserted on load, so a new export that breaks them fails;
+- ``tag_id`` may be empty: the StackExchange API does not give tag ids, so Questions appended by
+  ``collect`` carry the dataset's id for a Tag it already knows and none for a new one. Empty ids
+  are left out of the one-to-one check.
 """
 
 import csv
 import json
+import os
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -70,8 +74,9 @@ def read_raw_questions(path: Path) -> list[Question]:
             if any(existing == tag for _, existing in tag_rows[post_id]):
                 raise DatasetError(f"Question {post_id} carries the Tag '{tag}' twice.")
             tag_id = row["tag_id"]
-            if id_of_name.setdefault(tag, tag_id) != tag_id or (
-                name_of_id.setdefault(tag_id, tag) != tag
+            if tag_id and (
+                id_of_name.setdefault(tag, tag_id) != tag_id
+                or name_of_id.setdefault(tag_id, tag) != tag
             ):
                 raise DatasetError(f"tag_id and tag_name are not one-to-one around '{tag}'.")
             tag_rows[post_id].append((int(row["tag_position"]), tag))
@@ -80,6 +85,37 @@ def read_raw_questions(path: Path) -> list[Question]:
         Question(id=post_id, title=title, tags=tuple(tag for _, tag in sorted(tag_rows[post_id])))
         for post_id, title in sorted(titles.items())
     ]
+
+
+def read_tag_ids(path: Path) -> dict[str, str]:
+    """The tag id of each Tag of the raw dataset that has one."""
+    with path.open(encoding="utf-8", newline="") as file:
+        return {row["tag_name"]: row["tag_id"] for row in csv.DictReader(file) if row["tag_id"]}
+
+
+def append_raw_questions(
+    path: Path, questions: Iterable[Question], tag_ids: dict[str, str]
+) -> None:
+    """Append Questions to the raw dataset, one row per (Question, Tag) pair.
+
+    A Tag's position is its index in the Question's Tags; its tag id comes from ``tag_ids`` and is
+    left empty for a Tag that has none.
+    """
+    with path.open("a", encoding="utf-8", newline="") as file:
+        if not _ends_with_newline(path):
+            file.write("\n")
+        writer = csv.writer(file, lineterminator="\n")
+        for question in questions:
+            for position, tag in enumerate(question.tags):
+                writer.writerow((question.id, tag, tag_ids.get(tag, ""), position, question.title))
+
+
+def _ends_with_newline(path: Path) -> bool:
+    with path.open("rb") as file:
+        if file.seek(0, os.SEEK_END) == 0:
+            return True
+        file.seek(-1, os.SEEK_END)
+        return file.read(1) == b"\n"
 
 
 def prepare_questions(questions: Sequence[Question], frequency_cutoff: int) -> PreparedDataset:

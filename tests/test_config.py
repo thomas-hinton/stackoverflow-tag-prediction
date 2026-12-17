@@ -122,3 +122,43 @@ def test_a_configuration_without_a_comparison_tolerance_is_rejected(tmp_path: Pa
 
     with pytest.raises(ConfigError, match="comparison"):
         load_config(path)
+
+
+def test_project_config_holds_the_collection_settings() -> None:
+    settings = load_config(CONFIG_PATH).collection
+
+    assert settings.default_questions == 1000
+    assert settings.max_questions_per_run == 5000
+    assert settings.max_dataset_questions == 40000
+    assert settings.min_score == 1
+
+
+@pytest.mark.parametrize(
+    ("line", "replacement", "message"),
+    [
+        ("default_questions = 1000", "default_questions = 0", "'default_questions' must be"),
+        ("default_questions = 1000", "default_questions = 6000", "must not exceed"),
+        ("max_questions_per_run = 5000", "max_questions_per_run = 50000", "must not exceed"),
+        ("max_dataset_questions = 40000", 'max_dataset_questions = "a"', "must be an integer"),
+        ("min_score = 1", "min_score = -1", "'min_score' must be an integer >= 0"),
+    ],
+)
+def test_invalid_collection_settings_are_rejected(
+    tmp_path: Path, line: str, replacement: str, message: str
+) -> None:
+    text = CONFIG_PATH.read_text(encoding="utf-8")
+    assert line in text
+    path = tmp_path / "config.toml"
+    path.write_text(text.replace(line, replacement), encoding="utf-8")
+
+    with pytest.raises(ConfigError, match=message):
+        load_config(path)
+
+
+def test_a_configuration_without_a_collection_section_is_rejected(tmp_path: Path) -> None:
+    text = CONFIG_PATH.read_text(encoding="utf-8")
+    path = tmp_path / "config.toml"
+    path.write_text(text[: text.index("[collection]")], encoding="utf-8")
+
+    with pytest.raises(ConfigError, match=r"Missing \[collection\] section"):
+        load_config(path)

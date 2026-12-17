@@ -110,6 +110,32 @@ class ComparisonConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class CollectionConfig:
+    """How `collect` grows the raw dataset with Questions from the StackExchange API."""
+
+    default_questions: int
+    """Questions collected when the run does not say how many."""
+    max_questions_per_run: int
+    """A run asking for more Questions is refused."""
+    max_dataset_questions: int
+    """A run that would take the dataset above this many Questions is refused."""
+    min_score: int
+    """Questions scoring below this are not collected."""
+
+    def __post_init__(self) -> None:
+        if self.default_questions > self.max_questions_per_run:
+            raise ConfigError(
+                f"'default_questions' ({self.default_questions}) must not exceed "
+                f"'max_questions_per_run' ({self.max_questions_per_run})."
+            )
+        if self.max_questions_per_run > self.max_dataset_questions:
+            raise ConfigError(
+                f"'max_questions_per_run' ({self.max_questions_per_run}) must not exceed "
+                f"'max_dataset_questions' ({self.max_dataset_questions})."
+            )
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectConfig:
     seed: int
     data: DataConfig
@@ -118,6 +144,7 @@ class ProjectConfig:
     transformer_tagger: TransformerTaggerConfig
     quality_gate: QualityGateConfig
     comparison: ComparisonConfig
+    collection: CollectionConfig
 
 
 def load_config(path: Path = DEFAULT_CONFIG_PATH) -> ProjectConfig:
@@ -138,6 +165,16 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> ProjectConfig:
         transformer_tagger=_transformer_tagger(_section(raw, "transformer_tagger")),
         quality_gate=_quality_gate(_section(raw, "quality_gate")),
         comparison=ComparisonConfig(tolerance=_float(_section(raw, "comparison"), "tolerance")),
+        collection=_collection(_section(raw, "collection")),
+    )
+
+
+def _collection(section: dict[str, Any]) -> CollectionConfig:
+    return CollectionConfig(
+        default_questions=_int(section, "default_questions", minimum=1),
+        max_questions_per_run=_int(section, "max_questions_per_run", minimum=1),
+        max_dataset_questions=_int(section, "max_dataset_questions", minimum=1),
+        min_score=_int(section, "min_score", minimum=0),
     )
 
 

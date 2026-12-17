@@ -1,6 +1,6 @@
 # Training, releasing and serving
 
-How the Taggers are trained, gated and released by the CT workflow, how a Release becomes the
+How the raw dataset grows with Questions from the StackExchange API, how the Taggers are trained, gated and released by the CT workflow, how a Release becomes the
 Docker images on GHCR (the full API, the light API and the demo UI), how to run them, and how to
 deploy the demo on Render. The [README](../README.md) has the
 quickstarts; this page has the details.
@@ -388,6 +388,108 @@ gh release create v0.3.0 dist/linear-tagger.tar.gz dist/linear-metrics.json \
 
 Publishing the Release starts the [CD workflow](#continuous-delivery), which pushes the images
 to GHCR; follow it with `gh run watch`.
+
+## Collecting Questions
+
+`so-tagger collect` grows the raw dataset, `data/stackoverflow_posts.csv`, with real
+StackOverflow Questions from the [StackExchange API](https://api.stackexchange.com/docs). It
+walks **back in time**: it asks for Questions created before the oldest Question already in the
+dataset, newest first, so that the Tag distribution stays close to the one the Taggers were
+trained on ([ADR 0006](adr/0006-continuous-collection-and-candidate-comparison.md)). Nothing but
+the dataset says where the window starts: run it again and it carries on further back.
+
+### Running it locally
+
+```bash
+uv run so-tagger collect                    # default_questions (1,000) more Questions
+uv run so-tagger collect --count 300        # a given number
+uv run so-tagger prepare && uv run so-tagger split
+git diff --stat data/                       # the appended rows and the new split
+```
+
+The settings are in the `[collection]` section of `config.toml`, whose comments give the
+reasons for the caps:
+
+| Setting | Value | Meaning |
+| --- | --- | --- |
+| `default_questions` | 1,000 | Questions collected when `--count` is not given. |
+| `max_questions_per_run` | 5,000 | A run asking for more is refused before any request. |
+| `max_dataset_questions` | 40,000 | A run that would take the dataset above this is refused before any request: the Transformer tagger takes about 34 ms per training Title and epoch, for up to 10 epochs, and must train within GitHub's 6-hour job limit. Going further needs a new decision (fewer epochs, sampling or a GPU). |
+| `min_score` | 1 | Questions scoring below this are skipped. |
+
+What a run does:
+
+- It reads the creation date of the oldest Question in the dataset: post ids grow with creation
+  time, so it looks up the 100 smallest post ids in one request and takes the earliest date,
+  which survives the oldest Question having been deleted since.
+- It requests StackOverflow Questions created before that date, 100 per page, sorted by creation
+  date, newest first. The API cannot filter `/questions` by score while sorting by date, so the
+  score comes back with each Question and those below `min_score` are dropped on our side. Any
+  Tags are kept: the Supported tag cut-off of [ADR 0003](adr/0003-supported-tag-frequency-cutoff.md)
+  decides what is learned, in `prepare`, as before.
+- Each page ends where the previous one stopped (the window moves, not the page number), until
+  enough new Questions are gathered, the API has no older Question, or the daily quota runs out.
+  A `backoff` the API returns is waited out before the next request.
+- A filter asks for each Question's id, Title, Tags, score and creation date only. Only the id,
+  the Title (its HTML entities decoded, `&lt;T&gt;` becoming `<T>`) and the Tags are written:
+  one row per Question and Tag, the Tag's position being its index in the Question's Tags. The
+  API gives no tag ids, so a Tag the dataset already knows gets its existing `tag_id`, and a new
+  Tag gets an **empty** `tag_id`; `prepare` checks the one-to-one `tag_id`/`tag_name` mapping on
+  the non-empty ids only.
+- Rows are **appended** to the CSV, and a post id the dataset already holds is never appended
+  again, so `prepare`, `split` and everything after them run unchanged.
+
+It prints how many Questions were asked for, collected and appended, the creation dates the
+appended Questions cover and the remaining quota. Collecting fewer than asked prints a warning
+with the reason (quota exhausted, throttled, no older Question) and keeps what was collected;
+collecting none fails with exit code 1 and leaves the dataset untouched.
+
+`--api-url`, or the `STACKEXCHANGE_API_URL` environment variable, replaces the API base URL,
+`https://api.stackexchange.com/2.3`; the tests point it at a local fake server replaying
+recorded responses (`tests/fixtures/stackexchange/`), so no test reaches the real API.
+
+### The StackExchange key
+
+Without a key the API allows about 300 requests a day per IP address, that is up to 30,000
+Questions at 100 per page before the score filter: enough for one run at the per-run cap.
+`collect` works without one and warns. A key raises the quota to 10,000 requests a day:
+
+1. Sign in on [Stack Apps](https://stackapps.com/apps/oauth/register) and register an
+   application: any name and description; the OAuth domain and application website can be the
+   repository's URL, since `collect` never uses OAuth.
+2. Copy the **Key** shown on the application's page (not the client secret).
+3. Locally, export it: `export STACKEXCHANGE_KEY=...`, then run `collect`. It is sent with every
+   request.
+4. For the workflows, store it as a repository secret named `STACKEXCHANGE_KEY`:
+   **Settings → Secrets and variables → Actions → New repository secret**, or
+   `gh secret set STACKEXCHANGE_KEY`.
+
+StackExchange does not consider the key secret (it identifies the application and only raises
+the quota); it is stored as a secret for tidiness, and the collector works without it.
+
+### Switching to the most recent Questions
+
+Walking back in time keeps the Tag distribution close to the current dataset's, which keeps the
+Candidate-versus-Production release comparison like-for-like. To collect the newest Questions
+instead:
+
+- **In the collector** (`src/so_tagger/collection.py`): the window is derived by
+  `collection_window_end`, which returns the latest creation date to request, just before the
+  oldest Question. Replace it with a window start: the creation date of the **newest** Question
+  in the dataset (the largest post ids) plus one second. In `collect_questions`, request
+  `fromdate` set to that start instead of `todate`, with `order=asc`, and move `fromdate` to the
+  newest creation date of each page instead of moving `todate` back. There is no setting or
+  option for it today; if both strategies must coexist, add a `direction` setting to
+  `[collection]` and pick the window function from it.
+- **In the pipeline** ([#34](https://github.com/thomas-hinton/stackoverflow-tag-prediction/issues/34)):
+  nothing else changes, since the window is still derived from the dataset alone. A rejected run
+  would still collect the same Questions again, so the pipeline must still refuse to start while
+  a `model-rejected` pull request is open. The caps apply unchanged.
+- **The consequence**: recent Questions carry recent Tags (new frameworks and versions), so the
+  Tag distribution drifts away from the one the Production release was trained on. The new test
+  split then holds more Tags the Production release does not know and scores nothing on, so the
+  comparison becomes less like-for-like: the Candidate wins more easily on those Tags, and a
+  drop on the old Tags can hide behind that gain.
 
 ## Training and releasing
 
