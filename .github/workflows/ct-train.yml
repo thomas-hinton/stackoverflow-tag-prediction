@@ -1,0 +1,303 @@
+name: CT train
+
+# Reusable building block of CT: checks that the committed split is reproducible, trains the
+# requested Taggers in parallel, evaluates them on the test split, packages them with the Release
+# tag they will carry and runs each quality gate. It runs on any ref (a pull request branch
+# included) and never creates a tag or a Release: the Taggers, their metrics files, the gate
+# results and the Release notes are left in the run's artifacts, for the publish block
+# (`ct-publish.yml`) to turn into a Release later.
+#
+#   prepare ──┬── train-linear ──────┬── results
+#             └── train-transformer ─┘
+#
+# It declares no concurrency group: its callers hold `ct`, and a called workflow declaring its
+# caller's group would deadlock.
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Release tag the Taggers are packaged under (vMAJOR.MINOR.PATCH)"
+        required: true
+        type: string
+      taggers:
+        description: "Taggers to train: both, linear or transformer"
+        required: false
+        type: string
+        default: both
+      ref:
+        description: "Branch, tag or commit to train on; defaults to the commit of the caller"
+        required: false
+        type: string
+        default: ""
+    outputs:
+      run_id:
+        description: "Id of the run holding the artifacts (the caller's run)"
+        value: ${{ jobs.results.outputs.run_id }}
+      commit:
+        description: "Commit the Taggers were trained on"
+        value: ${{ jobs.prepare.outputs.commit }}
+      prepared:
+        description: "Result of the prepare job: inputs valid, tag free and split reproducible (success, failure or cancelled)"
+        value: ${{ jobs.results.outputs.prepared }}
+      linear_gate:
+        description: "Quality-gate verdict of the Linear tagger: passed, failed or not-run"
+        value: ${{ jobs.results.outputs.linear_gate }}
+      transformer_gate:
+        description: "Quality-gate verdict of the Transformer tagger: passed, failed or not-run"
+        value: ${{ jobs.results.outputs.transformer_gate }}
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      taggers: ${{ steps.inputs.outputs.taggers }}
+      commit: ${{ steps.commit.outputs.sha }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - name: Validate the inputs
+        id: inputs
+        env:
+          TAGGERS: ${{ inputs.taggers }}
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Release tag '$RELEASE_TAG' is not vMAJOR.MINOR.PATCH (e.g. v0.2.0)."
+            exit 1
+          fi
+          case "$TAGGERS" in
+            both) taggers='["linear","transformer"]' ;;
+            linear|transformer) taggers="[\"$TAGGERS\"]" ;;
+            *) echo "::error::Unknown taggers '$TAGGERS': expected both, linear or transformer."; exit 1 ;;
+          esac
+          echo "taggers=$taggers" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Both training jobs check out this exact commit, even if the ref moves meanwhile.
+      - name: Resolve the commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      # Fails before hours of training rather than at publication.
+      - name: Fail if the Release already exists
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" > /dev/null; then
+            echo "::error::Tag $RELEASE_TAG already exists: choose another version."
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            echo "::error::A Release named $RELEASE_TAG already exists (draft?): choose another version."
+            exit 1
+          fi
+
+      # setup-uv publishes no floating major tag (`@v10` does not resolve): pin a full version.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # The committed split is the reference both Taggers are compared on: training goes on only
+      # if the committed raw dataset and configuration still regenerate it byte for byte.
+      - name: Check that the split is reproducible
+        run: |
+          uv run so-tagger prepare
+          uv run so-tagger split
+          if ! git diff --exit-code --stat -- data/splits \
+            || [ -n "$(git status --porcelain -- data/splits)" ]; then
+            echo "::error::The regenerated split differs from the committed one in data/splits/: regenerate and commit it, or restore the data and configuration it was made from."
+            exit 1
+          fi
+
+  train:
+    name: train-${{ matrix.tagger }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    # The Linear tagger trains in seconds. The Transformer tagger fine-tunes DistilBERT on CPU
+    # for up to `epochs` epochs: stay well within GitHub's 6-hour job limit.
+    timeout-minutes: ${{ matrix.tagger == 'transformer' && 330 || 20 }}
+    strategy:
+      # Each Tagger reaches its own verdict, even when the other one fails.
+      fail-fast: false
+      matrix:
+        tagger: ${{ fromJSON(needs.prepare.outputs.taggers) }}
+    env:
+      TAGGER: ${{ matrix.tagger }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      METRICS: metrics/${{ matrix.tagger }}-test.json
+      GATE_RESULT: gate/${{ matrix.tagger }}.txt
+      GATE_VERDICT: gate/${{ matrix.tagger }}.verdict
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+
+      # An empty gate result from the start keeps the artifact's layout (dist/, metrics/, gate/)
+      # stable even when the job stops early; the gate fills it in.
+      - name: Create the gate result
+        run: mkdir -p "$(dirname "$GATE_RESULT")" && touch "$GATE_RESULT"
+
+      # The two Taggers install different dependencies: they keep separate uv caches.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-suffix: ${{ matrix.tagger }}
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          if [ "$TAGGER" = "transformer" ]; then
+            uv sync --frozen --extra transformer
+          else
+            uv sync --frozen
+          fi
+
+      - name: Read the Transformer checkpoint
+        id: checkpoint
+        if: ${{ matrix.tagger == 'transformer' }}
+        run: |
+          checkpoint=$(uv run python -c "from so_tagger.config import load_config; print(load_config().transformer_tagger.checkpoint)")
+          echo "name=$checkpoint" >> "$GITHUB_OUTPUT"
+
+      # The pretrained checkpoint is downloaded from the Hugging Face Hub once, then reused. It is
+      # saved even when the job fails later (e.g. at the gate), so the next run need not download it.
+      - name: Restore the Hugging Face checkpoint
+        id: hf-cache
+        if: ${{ matrix.tagger == 'transformer' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/huggingface
+          key: huggingface-${{ runner.os }}-${{ steps.checkpoint.outputs.name }}
+
+      # One PyTorch thread per physical core. Measured on a 4-vCPU runner (2 cores): an epoch takes
+      # 98 s on 2 threads and 168 s on 4, since hyperthreads compete for the same core.
+      - name: Give PyTorch one thread per physical core
+        if: ${{ matrix.tagger == 'transformer' }}
+        run: |
+          cores=$(lscpu -p=Core,Socket | grep -v '^#' | sort -u | wc -l)
+          echo "PyTorch uses $cores threads ($(nproc) CPUs)."
+          echo "SO_TAGGER_TORCH_THREADS=$cores" >> "$GITHUB_ENV"
+
+      # The Transformer tagger logs its progress every 50 steps and at the end of every epoch.
+      - name: Train
+        run: uv run so-tagger train --tagger "$TAGGER"
+
+      - name: Save the Hugging Face checkpoint
+        if: ${{ always() && matrix.tagger == 'transformer' && steps.hf-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true # nothing to save when the job failed before the download
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/huggingface
+          key: huggingface-${{ runner.os }}-${{ steps.checkpoint.outputs.name }}
+
+      - name: Evaluate on the test split
+        run: uv run so-tagger evaluate --tagger "$TAGGER" --split test --output "$METRICS"
+
+      # Packaged before the gate so that a rejected Tagger can still be downloaded and inspected.
+      - name: Package
+        run: uv run so-tagger package --tagger "$TAGGER" --release-tag "$RELEASE_TAG" --metrics "$METRICS"
+
+      # The verdict file tells a rejected Tagger (failed) from one that never reached the gate.
+      - name: Quality gate
+        run: |
+          set -o pipefail
+          if uv run so-tagger gate --tagger "$TAGGER" --metrics "$METRICS" 2>&1 | tee "$GATE_RESULT"; then
+            echo passed > "$GATE_VERDICT"
+          else
+            echo failed > "$GATE_VERDICT"
+            exit 1
+          fi
+
+      # Also after a timeout, which GitHub treats as a cancellation.
+      - name: Upload the Tagger and its metrics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.tagger }}-tagger-${{ inputs.release_tag }}
+          path: |
+            dist/
+            ${{ env.METRICS }}
+            gate/
+          if-no-files-found: warn
+
+  # Matrix jobs cannot expose one output per Tagger: this job reads the verdicts back from the
+  # artifacts and, once every Tagger trained and passed, writes the Release notes the publish
+  # block will use.
+  results:
+    name: results
+    needs: [prepare, train]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run_id: ${{ github.run_id }}
+      prepared: ${{ needs.prepare.result }}
+      linear_gate: ${{ steps.verdicts.outputs.linear }}
+      transformer_gate: ${{ steps.verdicts.outputs.transformer }}
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      NOTES: release-notes.md
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+
+      - name: Download the Taggers
+        if: ${{ needs.prepare.result == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "*-tagger-${{ inputs.release_tag }}"
+          merge-multiple: true
+
+      - name: Read the gate verdicts
+        id: verdicts
+        run: |
+          for kind in linear transformer; do
+            if [ -s "gate/$kind.verdict" ]; then
+              echo "$kind=$(cat "gate/$kind.verdict")" >> "$GITHUB_OUTPUT"
+            else
+              echo "$kind=not-run" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+      - name: Install uv
+        if: ${{ needs.train.result == 'success' }}
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      # Dry runs included: the notes land in the job summary so a run can be read before release.
+      - name: Write the Release notes
+        if: ${{ needs.train.result == 'success' }}
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          uv sync --frozen
+          metrics=()
+          for kind in linear transformer; do
+            if [ -f "metrics/$kind-test.json" ]; then metrics+=(--metrics "metrics/$kind-test.json"); fi
+          done
+          uv run so-tagger release-notes "${metrics[@]}" --run-url "$RUN_URL" > "$NOTES"
+          cat "$NOTES" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the Release notes
+        if: ${{ needs.train.result == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes-${{ inputs.release_tag }}
+          path: release-notes.md

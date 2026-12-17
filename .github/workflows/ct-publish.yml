@@ -1,0 +1,115 @@
+name: CT publish
+
+# Reusable building block of CT: turns the artifacts of an earlier train run (`ct-train.yml`)
+# into a Release on a commit of `main`, with both Taggers and both metrics files as assets.
+#
+# The Release is created with the default GITHUB_TOKEN, so no `release` event fires and the CD
+# workflow is not started twice: the caller calls CD itself through `workflow_call`.
+#
+# It declares no concurrency group: its callers hold `ct`, and a called workflow declaring its
+# caller's group would deadlock.
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        description: "Id of the train run whose artifacts are published"
+        required: true
+        type: string
+      release_tag:
+        description: "Release tag to create (vMAJOR.MINOR.PATCH)"
+        required: true
+        type: string
+      target:
+        description: "Commit of main the Release is tagged on (full SHA)"
+        required: true
+        type: string
+    outputs:
+      released:
+        description: "true once the Release is created"
+        value: ${{ jobs.publish.outputs.released }}
+
+permissions:
+  contents: write # create the Release
+  actions: read # download the artifacts of another run
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      TARGET: ${{ inputs.target }}
+    steps:
+      - name: Validate the inputs
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Release tag '$RELEASE_TAG' is not vMAJOR.MINOR.PATCH (e.g. v0.2.0)."
+            exit 1
+          fi
+          if ! [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Target '$TARGET' is not a full commit SHA."
+            exit 1
+          fi
+          if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Run id '$RUN_ID' is not a workflow run id."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Fail unless the target commit is on main
+        run: |
+          if ! git cat-file -e "$TARGET^{commit}" 2> /dev/null \
+            || ! git merge-base --is-ancestor "$TARGET" origin/main; then
+            echo "::error::Commit $TARGET is not on main: Releases are only published from main."
+            exit 1
+          fi
+
+      - name: Fail if the Release already exists
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" > /dev/null; then
+            echo "::error::Tag $RELEASE_TAG already exists: choose another version."
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            echo "::error::A Release named $RELEASE_TAG already exists (draft?): choose another version."
+            exit 1
+          fi
+
+      - name: Download the Taggers and the Release notes
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: "*-${{ inputs.release_tag }}"
+          merge-multiple: true
+
+      # A Release always holds both Taggers.
+      - name: Fail unless both Taggers are there
+        run: |
+          missing=0
+          for file in dist/linear-tagger.tar.gz dist/linear-metrics.json \
+            dist/transformer-tagger.tar.gz dist/transformer-metrics.json release-notes.md; do
+            if [ ! -s "$file" ]; then
+              echo "::error::Run $RUN_ID has no $file for $RELEASE_TAG: a Release always holds both Taggers and their metrics."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Create the Release
+        id: release
+        run: |
+          gh release create "$RELEASE_TAG" \
+            dist/linear-tagger.tar.gz dist/linear-metrics.json \
+            dist/transformer-tagger.tar.gz dist/transformer-metrics.json \
+            --target "$TARGET" --title "$RELEASE_TAG" --notes-file release-notes.md
+          echo "released=true" >> "$GITHUB_OUTPUT"
+          echo "Release published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
