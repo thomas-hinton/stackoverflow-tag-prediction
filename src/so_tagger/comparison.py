@@ -19,10 +19,8 @@ from typing import Any
 from so_tagger import __version__
 from so_tagger.domain import Question
 from so_tagger.evaluation import evaluate_tagger
-from so_tagger.release import markdown_row
+from so_tagger.release import COMPARISON_SCHEMA_VERSION, markdown_row, tag_list
 from so_tagger.taggers import Tagger
-
-COMPARISON_SCHEMA_VERSION = 1
 
 FLOAT_MARGIN = 1e-9
 
@@ -179,8 +177,8 @@ class Comparison:
                     ],
                 ),
                 "",
-                f"- **Supported tags added**: {_tag_list(self.added_tags)}",
-                f"- **Supported tags removed**: {_tag_list(self.removed_tags)}",
+                f"- **Supported tags added**: {tag_list(self.added_tags)}",
+                f"- **Supported tags removed**: {tag_list(self.removed_tags)}",
                 "",
             ]
         )
@@ -248,7 +246,3 @@ def _side(name: str, taggers: Mapping[str, Tagger]) -> Side:
         supported_tags=first.supported_tags,
         n_questions=sum(first.split_sizes.values()),
     )
-
-
-def _tag_list(tags: Sequence[str]) -> str:
-    return ", ".join(f"`{tag}`" for tag in tags) or "none"

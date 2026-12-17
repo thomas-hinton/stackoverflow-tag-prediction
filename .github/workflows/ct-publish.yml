@@ -3,6 +3,13 @@ name: CT publish
 # Reusable building block of CT: turns the artifacts of an earlier train run (`ct-train.yml`)
 # into a Release on a commit of `main`, with both Taggers and both metrics files as assets.
 #
+# The Release notes are rendered here, from the versioned template of the target commit
+# (`so-tagger release-notes`, src/so_tagger/templates/release-notes.md), for every Release. A
+# manual CT run gives only the required inputs. The optional comparison_artifact,
+# pull_request_url and demo_url inputs fill the template's pipeline sections (the comparison with
+# the Production release, the pull request, the public demo); the pipeline workflow, still to
+# come, is meant to pass them.
+#
 # The Release is created with the default GITHUB_TOKEN, so no `release` event fires and the CD
 # workflow is not started twice: the caller calls CD itself through `workflow_call`.
 #
@@ -23,6 +30,21 @@ on:
         description: "Commit of main the Release is tagged on (full SHA)"
         required: true
         type: string
+      comparison_artifact:
+        description: "Artifact of run_id holding comparison.json (from `so-tagger compare`) at its root; empty for a manual CT Release"
+        required: false
+        type: string
+        default: ""
+      pull_request_url:
+        description: "Pull request the Release comes from, linked from the notes"
+        required: false
+        type: string
+        default: ""
+      demo_url:
+        description: "Public demo that will serve the Release, linked from the notes"
+        required: false
+        type: string
+        default: ""
     outputs:
       released:
         description: "true once the Release is created"
@@ -72,6 +94,10 @@ jobs:
             exit 1
           fi
 
+      # The notes are rendered with the template and the quality-gate floors of the target.
+      - name: Check out the target commit
+        run: git checkout --quiet --detach "$TARGET"
+
       - name: Fail if the Release already exists
         run: |
           if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" > /dev/null; then
@@ -83,7 +109,7 @@ jobs:
             exit 1
           fi
 
-      - name: Download the Taggers and the Release notes
+      - name: Download the Taggers
         uses: actions/download-artifact@v8
         with:
           run-id: ${{ inputs.run_id }}
@@ -96,13 +122,49 @@ jobs:
         run: |
           missing=0
           for file in dist/linear-tagger.tar.gz dist/linear-metrics.json \
-            dist/transformer-tagger.tar.gz dist/transformer-metrics.json release-notes.md; do
+            dist/transformer-tagger.tar.gz dist/transformer-metrics.json; do
             if [ ! -s "$file" ]; then
               echo "::error::Run $RUN_ID has no $file for $RELEASE_TAG: a Release always holds both Taggers and their metrics."
               missing=1
             fi
           done
           exit "$missing"
+
+      - name: Download the comparison with the Production release
+        if: ${{ inputs.comparison_artifact != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          name: ${{ inputs.comparison_artifact }}
+          path: comparison
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      # Fails, and no Release is created, when the template does not parse or leaves a
+      # placeholder unfilled.
+      - name: Write the Release notes
+        env:
+          REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ inputs.run_id }}
+          COMPARISON_ARTIFACT: ${{ inputs.comparison_artifact }}
+          PULL_REQUEST_URL: ${{ inputs.pull_request_url }}
+          DEMO_URL: ${{ inputs.demo_url }}
+        run: |
+          uv sync --frozen
+          options=()
+          if [ -n "$COMPARISON_ARTIFACT" ]; then options+=(--comparison comparison/comparison.json); fi
+          if [ -n "$PULL_REQUEST_URL" ]; then options+=(--pull-request-url "$PULL_REQUEST_URL"); fi
+          if [ -n "$DEMO_URL" ]; then options+=(--demo-url "$DEMO_URL"); fi
+          uv run so-tagger release-notes \
+            --metrics dist/linear-metrics.json --metrics dist/transformer-metrics.json \
+            --release-tag "$RELEASE_TAG" --repository "$REPOSITORY" --run-url "$RUN_URL" \
+            "${options[@]}" > release-notes.md
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create the Release
         id: release

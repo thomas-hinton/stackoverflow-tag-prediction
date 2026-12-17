@@ -3,9 +3,9 @@ name: CT train
 # Reusable building block of CT: checks that the committed split is reproducible, trains the
 # requested Taggers in parallel, evaluates them on the test split, packages them with the Release
 # tag they will carry and runs each quality gate. It runs on any ref (a pull request branch
-# included) and never creates a tag or a Release: the Taggers, their metrics files, the gate
-# results and the Release notes are left in the run's artifacts, for the publish block
-# (`ct-publish.yml`) to turn into a Release later.
+# included) and never creates a tag or a Release: the Taggers, their metrics files and the gate
+# results are left in the run's artifacts, for the publish block (`ct-publish.yml`) to turn into
+# a Release later. A preview of the Release notes is written to the run's summary.
 #
 #   prepare ──┬── train-linear ──────┬── results
 #             └── train-transformer ─┘
@@ -234,8 +234,8 @@ jobs:
           if-no-files-found: warn
 
   # Matrix jobs cannot expose one output per Tagger: this job reads the verdicts back from the
-  # artifacts and, once every Tagger trained and passed, writes the Release notes the publish
-  # block will use.
+  # artifacts and, once every Tagger trained and passed, previews the Release notes in the run's
+  # summary. The publish block renders the notes of the Release itself.
   results:
     name: results
     needs: [prepare, train]
@@ -282,7 +282,7 @@ jobs:
           python-version: "3.12"
 
       # Dry runs included: the notes land in the job summary so a run can be read before release.
-      - name: Write the Release notes
+      - name: Preview the Release notes
         if: ${{ needs.train.result == 'success' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -292,12 +292,6 @@ jobs:
           for kind in linear transformer; do
             if [ -f "metrics/$kind-test.json" ]; then metrics+=(--metrics "metrics/$kind-test.json"); fi
           done
-          uv run so-tagger release-notes "${metrics[@]}" --run-url "$RUN_URL" > "$NOTES"
+          uv run so-tagger release-notes "${metrics[@]}" --release-tag "$RELEASE_TAG" \
+            --run-url "$RUN_URL" > "$NOTES"
           cat "$NOTES" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload the Release notes
-        if: ${{ needs.train.result == 'success' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-notes-${{ inputs.release_tag }}
-          path: release-notes.md

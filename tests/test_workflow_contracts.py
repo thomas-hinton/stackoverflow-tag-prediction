@@ -14,6 +14,9 @@ from typing import Any
 import pytest
 import yaml
 
+from so_tagger.release import release_notes
+from tests.test_release import a_report
+
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
 OPERATIONS = ROOT / "docs" / "operations.md"
@@ -94,6 +97,33 @@ def test_the_publish_block_is_callable_with_a_run_id_a_release_tag_and_a_target_
         "target",
     }
     assert "released" in call["outputs"]
+
+
+def test_the_publish_block_takes_what_the_pipeline_release_notes_add_as_optional_inputs() -> None:
+    inputs = load(PUBLISH)["on"]["workflow_call"]["inputs"]
+
+    for name in ("comparison_artifact", "pull_request_url", "demo_url"):
+        assert inputs[name] == {
+            "description": inputs[name]["description"],
+            "required": False,
+            "type": "string",
+            "default": "",
+        }
+
+
+def test_the_publish_block_renders_the_release_notes_from_the_template() -> None:
+    steps = load(PUBLISH)["jobs"]["publish"]["steps"]
+    runs = [step.get("run", "") for step in steps]
+    render = next(index for index, run in enumerate(runs) if "so-tagger release-notes" in run)
+    create = next(index for index, run in enumerate(runs) if "gh release create" in run)
+
+    assert render < create
+    assert "> release-notes.md" in runs[render]
+    for option in ("--release-tag", "--repository", "--run-url", "--comparison"):
+        assert option in runs[render]
+    assert "--notes-file release-notes.md" in runs[create]
+    # The train run's notes are not reused: the publish block renders its own.
+    assert "release-notes.md" not in "".join(runs[:render])
 
 
 @pytest.mark.parametrize("block", [TRAIN, PUBLISH])
@@ -178,6 +208,25 @@ def test_publish_is_granted_what_it_declares() -> None:
     _, job = job_calling(load(CT), PUBLISH)
 
     assert job["permissions"] == load(PUBLISH)["permissions"]
+
+
+def test_the_release_notes_name_the_images_cd_pushes() -> None:
+    # The notes derive the image names from the repository and the Release tag, as CD does.
+    pushed = [
+        step["with"]["tags"]
+        for job in load(CD)["jobs"].values()
+        for step in job["steps"]
+        if step.get("with", {}).get("push") is True
+    ]
+    images = re.findall(r'echo "image=(\S+)"', (WORKFLOWS / CD).read_text(encoding="utf-8"))
+    notes = release_notes([a_report("linear", 0.5)], release_tag="v1.4.0", repository="O/R")
+    tag = "${{ steps.release.outputs.tag }}"
+
+    assert images == ["ghcr.io/${REPOSITORY,,}"] * 2 + ["ghcr.io/${REPOSITORY,,}-demo"]
+    assert sum(f":{tag}\n" in tags for tags in pushed) == 2  # the full API and the demo
+    assert sum(f":{tag}-linear\n" in tags for tags in pushed) == 1
+    for name in ("o/r:v1.4.0", "o/r:v1.4.0-linear", "o/r-demo:v1.4.0"):
+        assert f"`ghcr.io/{name}`" in notes
 
 
 DEPLOY = "deploy-render.yml"

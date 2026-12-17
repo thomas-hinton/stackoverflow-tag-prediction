@@ -51,11 +51,18 @@ from so_tagger.evaluation import (
     summary,
 )
 from so_tagger.quality_gate import QualityGateError, check_quality_gate, read_metrics_file
-from so_tagger.release import ReleaseError, check_release_tag, package_tagger, release_notes
+from so_tagger.release import (
+    RELEASE_NOTES_TEMPLATE,
+    ReleaseError,
+    check_release_tag,
+    package_tagger,
+    release_notes,
+)
 from so_tagger.release_docs import DocumentPaths, release_renderers
 from so_tagger.report import END_MARKER, START_MARKER, ReportError, embed_in_report, report_tables
 from so_tagger.split import SPLIT_NAMES, SplitError, split_questions, write_split
 from so_tagger.taggers import TAGGER_KINDS, TaggerError, load_tagger, train_tagger
+from so_tagger.template import TemplateError
 
 DEFAULT_RAW_PATH = Path("data/stackoverflow_posts.csv")
 DEFAULT_PREPARED_DIR = Path("data/prepared")
@@ -130,6 +137,7 @@ def _user_errors() -> Iterator[None]:
         ReportError,
         SplitError,
         TaggerError,
+        TemplateError,
     ) as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(code=1) from error
@@ -547,16 +555,70 @@ def release_notes_command(
     run_url: Annotated[
         str | None, typer.Option(help="Link to the workflow run that trained the Taggers.")
     ] = None,
+    release_tag: Annotated[
+        str | None, typer.Option(help="Release the notes are for: vMAJOR.MINOR.PATCH.")
+    ] = None,
+    config: ConfigOption = DEFAULT_CONFIG_PATH,
+    comparison: Annotated[
+        Path | None,
+        typer.Option(
+            help="Comparison file written by `compare`: adds the data and the comparison with "
+            "the Production release (a pipeline Release).",
+            dir_okay=False,
+        ),
+    ] = None,
+    repository: Annotated[
+        str | None,
+        typer.Option(help="GitHub repository (OWNER/NAME) whose images CD publishes."),
+    ] = None,
+    pull_request_url: Annotated[
+        str | None, typer.Option(help="Link to the pull request the Release comes from.")
+    ] = None,
+    demo_url: Annotated[str | None, typer.Option(help="Public demo serving the Release.")] = None,
+    template: Annotated[
+        Path,
+        typer.Option(help="Template of the Release notes.", dir_okay=False),
+    ] = RELEASE_NOTES_TEMPLATE,
 ) -> None:
-    """Print the Markdown notes of a Release, generated from its Taggers' metrics files.
+    """Print the Markdown notes of a Release, rendered from the versioned template.
 
     They hold a table comparing the Taggers side by side (test metrics, Score cut-offs,
-    training times), the frequency cut-off, the dataset sizes, the commit and, with --run-url,
-    a link to the workflow run. The metrics files must share the split, dataset and commit.
+    training times), the frequency cut-off, the dataset sizes, the commit, each Tagger's
+    quality-gate verdict against the floors of the configuration and, when given, the version,
+    the links to the run and the pull request, the published images and the public demo. With
+    --comparison, they also hold the data before and after and each Tagger against the
+    Production release. The metrics files must share the split, dataset and commit. Fails
+    without printing anything when the template does not parse or leaves a placeholder
+    unfilled.
     """
     with _user_errors():
-        notes = release_notes([read_metrics_file(path) for path in metrics], run_url)
+        floors = load_config(config).quality_gate.min_test_micro_f1
+        reports = [read_metrics_file(path) for path in metrics]
+        compared = None if comparison is None else _read_comparison_file(comparison)
+        notes = release_notes(
+            reports,
+            run_url,
+            release_tag=release_tag,
+            floors=floors,
+            comparison=compared,
+            repository=repository,
+            pull_request_url=pull_request_url,
+            demo_url=demo_url,
+            template=template,
+        )
     typer.echo(notes, nl=False)
+
+
+def _read_comparison_file(path: Path) -> dict[str, Any]:
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise ReleaseError(f"No comparison file at {path}: run `compare` first.") from error
+    except json.JSONDecodeError as error:
+        raise ReleaseError(f"{path} is not a comparison file: {error}.") from error
+    if not isinstance(report, dict):
+        raise ReleaseError(f"{path} is not a comparison file: it is not a JSON object.")
+    return report
 
 
 @app.command("report-tables")
