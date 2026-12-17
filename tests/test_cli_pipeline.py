@@ -212,6 +212,8 @@ HEADER = "post_id,tag_name,tag_id,tag_position,title\n"
         ("1,python,16,0,Read a file\n1,io,17,1,Write a file\n", "different Titles"),
         ("1,,16,0,Read a file\n", "empty Tag or Title"),
         ("1,python,16,0,Read a file\n2,python,99,0,Parse JSON\n", "not one-to-one"),
+        ("1,python,16,0,Read a file\n2,python,,0,Parse JSON\n", "not one-to-one"),
+        ("1,python,16,0,Read a file\n2,django,16,0,Parse JSON\n", "not one-to-one"),
     ],
 )
 def test_prepare_fails_clearly_on_a_raw_dataset_that_breaks_an_invariant(

@@ -1,8 +1,9 @@
-# Training, releasing and serving
+# Collecting, training, releasing and serving
 
-How the raw dataset grows with Questions from the StackExchange API, how the Taggers are trained, gated and released by the CT workflow, how a Release becomes the
-Docker images on GHCR (the full API, the light API and the demo UI), how to run them, and how to
-deploy the demo on Render. The [README](../README.md) has the
+How the raw dataset grows with Questions from the StackExchange API, how the Taggers are
+trained, gated and released by the CT workflow, how a Release becomes the Docker images on GHCR
+(the full API, the light API and the demo UI), how to run them, and how to deploy the demo on
+Render. The [README](../README.md) has the
 quickstarts; this page has the details.
 
 ## Running the image
@@ -434,8 +435,8 @@ What a run does:
   the Title (its HTML entities decoded, `&lt;T&gt;` becoming `<T>`) and the Tags are written:
   one row per Question and Tag, the Tag's position being its index in the Question's Tags. The
   API gives no tag ids, so a Tag the dataset already knows gets its existing `tag_id`, and a new
-  Tag gets an **empty** `tag_id`; `prepare` checks the one-to-one `tag_id`/`tag_name` mapping on
-  the non-empty ids only.
+  Tag gets an **empty** `tag_id`. `prepare` still checks that a Tag name has the same
+  `tag_id`, empty or not, on every row, and that no non-empty id names two Tags.
 - Rows are **appended** to the CSV, and a post id the dataset already holds is never appended
   again, so `prepare`, `split` and everything after them run unchanged.
 

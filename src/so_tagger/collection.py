@@ -3,9 +3,13 @@
 Collection walks back in time: it asks for StackOverflow Questions created before the oldest
 Question already in the dataset, newest first, so that the Tag distribution stays close to the
 current one. The window is derived from the dataset alone. StackOverflow post ids grow with
-creation time, so the oldest Question is the one with the smallest post id; one request reads
-its creation date. Switching to the most recent Questions only means changing
-``collection_window_end`` and the paging in ``collect_questions``; see docs/operations.md.
+creation time, so the oldest Questions are those with the smallest post ids; one request reads
+their creation dates. (A Question migrated from another site gets a new id but keeps its date:
+such a Question may move the window less far back than it could, which only costs requests,
+since post ids already in the dataset are never appended again.)
+
+Switching to the most recent Questions only means changing ``collection_window_end`` and the
+paging in ``collect_questions``; see docs/operations.md.
 """
 
 import gzip
@@ -93,16 +97,23 @@ class StackExchangeApi:
             # Errors come back as a JSON wrapper with error_id, error_name and error_message.
             try:
                 return _json_body(error.read(), error.headers.get("Content-Encoding"))
-            except ValueError:
-                raise StackExchangeError(f"HTTP {error.code} from {url}") from error
+            except StackExchangeError:
+                raise StackExchangeError(f"HTTP {error.code} from the StackExchange API") from error
         except (urllib.error.URLError, TimeoutError) as error:
             raise StackExchangeError(f"Cannot reach the StackExchange API: {error}") from error
 
 
 def _json_body(payload: bytes, encoding: str | None) -> dict[str, Any]:
-    if encoding == "gzip":
-        payload = gzip.decompress(payload)
-    body: dict[str, Any] = json.loads(payload)
+    try:
+        if encoding == "gzip":
+            payload = gzip.decompress(payload)
+        body = json.loads(payload)
+    except (EOFError, OSError, ValueError) as error:
+        raise StackExchangeError(
+            f"Unreadable answer from the StackExchange API: {error}"
+        ) from error
+    if not isinstance(body, dict):
+        raise StackExchangeError("Unexpected answer from the StackExchange API: not an object.")
     return body
 
 
@@ -120,18 +131,19 @@ class Collection:
     requested: int
     window_end: int
     """Questions were requested created up to this date (seconds since the epoch, UTC)."""
-    collected: int = 0
-    """Questions returned with at least the minimum score, including ones the dataset holds."""
     new: list[CollectedQuestion] = field(default_factory=list)
     """Questions to append: not in the dataset, at most ``requested`` of them."""
+    already_known: int = 0
+    """Questions returned with at least the minimum score that the dataset already holds."""
     stop_reason: str | None = None
     """Why collection stopped before reaching ``requested``."""
     quota_remaining: int | None = None
 
     def report(self) -> str:
+        collected = len(self.new) + self.already_known
         lines = [
-            f"Asked for {self.requested} Questions: {self.collected} collected, "
-            f"{len(self.new)} appended (the others were already in the dataset)."
+            f"Asked for {self.requested} Questions: {collected} collected, "
+            f"{len(self.new)} appended, {self.already_known} already in the dataset."
         ]
         if self.new:
             oldest = min(item.created for item in self.new)
@@ -140,6 +152,8 @@ class Collection:
                 f"Window covered: Questions created from {_date(oldest)} to {_date(newest)} "
                 f"(requested up to {_date(self.window_end)})."
             )
+        else:
+            lines.append(f"Window requested: Questions created up to {_date(self.window_end)}.")
         quota = "unknown" if self.quota_remaining is None else str(self.quota_remaining)
         lines.append(f"Remaining StackExchange quota: {quota} requests today.")
         return "\n".join(lines)
@@ -177,7 +191,7 @@ def collection_window_end(api: StackExchangeApi, questions: Sequence[Question]) 
     oldest_ids = sorted(question.id for question in questions)[:PAGE_SIZE]
     ids = ";".join(str(post_id) for post_id in oldest_ids)
     try:
-        items = api.get(f"/questions/{ids}", {"pagesize": PAGE_SIZE})["items"]
+        items = api.get(f"/questions/{ids}", {"pagesize": PAGE_SIZE}).get("items", [])
     except StackExchangeError as error:
         raise CollectionError(f"Could not read the oldest Question's date: {error}") from error
     if not items:
@@ -215,12 +229,16 @@ def collect_questions(
         items = page.get("items", [])
         fresh = [item for item in items if int(item["question_id"]) not in seen]
         for item in fresh:
-            seen.add(int(item["question_id"]))
+            question = _collected_question(item)
+            seen.add(question.question.id)
             if int(item["score"]) < min_score:
                 continue
-            collection.collected += 1
-            if int(item["question_id"]) not in known and len(collection.new) < requested:
-                collection.new.append(_collected_question(item))
+            if question.question.id in known:
+                collection.already_known += 1
+            else:
+                collection.new.append(question)
+                if len(collection.new) == requested:
+                    break
         if api.quota_remaining == 0:
             collection.stop_reason = "the daily StackExchange quota is exhausted"
             break

@@ -58,6 +58,8 @@ class FakeStackExchange:
     requests: list[Request] = field(default_factory=list)
     compress: bool = False
     """Gzip every response, as the real API does."""
+    corrupt_after: int | None = None
+    """Answer with a truncated gzip body once this many requests were answered."""
 
     def queue(self, *pages: dict[str, Any], status: int = 200) -> None:
         self.pages.extend((status, page) for page in pages)
@@ -87,6 +89,8 @@ def stackexchange() -> Iterator[FakeStackExchange]:
             self.send_response(status)
             if fake.compress:
                 payload = gzip.compress(payload)
+                if fake.corrupt_after is not None and len(fake.requests) > fake.corrupt_after:
+                    payload = payload[:10]
                 self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
@@ -189,6 +193,7 @@ def test_questions_already_in_the_dataset_are_not_appended_twice(
     second = collect(stackexchange, raw, fixture_config, "--count", "60")
 
     assert first.exit_code == 0, first.output
+    assert "61 collected, 60 appended, 1 already in the dataset" in first.output
     assert second.exit_code == 0, second.output
     rows = read_rows(raw)
     assert [row for row in rows if row["post_id"] == "1007"] == [
@@ -329,6 +334,7 @@ def test_collecting_no_question_fails_and_leaves_the_dataset_unchanged(
 
     assert result.exit_code == 1
     assert "No new Question collected" in result.output
+    assert "Window requested: Questions created up to 2010-01-01 00:00:17 UTC" in result.output
     assert raw.read_bytes() == before
 
 
@@ -431,3 +437,17 @@ def test_an_unreachable_api_fails_clearly_and_leaves_the_dataset_unchanged(
     assert result.exit_code == 1
     assert "Cannot reach the StackExchange API" in result.output
     assert raw.read_bytes() == before
+
+
+def test_an_unreadable_answer_stops_collection_cleanly(
+    fixture_config: Path, raw: Path, stackexchange: FakeStackExchange
+) -> None:
+    stackexchange.compress = True
+    stackexchange.queue(PAGE_1, PAGE_2)
+    stackexchange.corrupt_after = 2  # the third answer, PAGE_2, is cut short
+
+    result = collect(stackexchange, raw, fixture_config, "--count", "100")
+
+    assert result.exit_code == 0, result.output
+    assert len({row["post_id"] for row in new_rows(raw)}) == 77
+    assert "Unreadable answer from the StackExchange API" in result.output

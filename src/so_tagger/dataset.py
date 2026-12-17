@@ -9,8 +9,8 @@ them are documented in ``notebooks/01_data_exploration.ipynb``:
 - no duplicated (Question, Tag) pair, no Title disagreement within a Question and a one-to-one
   ``tag_id`` / ``tag_name`` mapping are asserted on load, so a new export that breaks them fails;
 - ``tag_id`` may be empty: the StackExchange API does not give tag ids, so Questions appended by
-  ``collect`` carry the dataset's id for a Tag it already knows and none for a new one. Empty ids
-  are left out of the one-to-one check.
+  ``collect`` carry the dataset's id for a Tag it already knows and none for a new one. A Tag
+  name must still have the same id, empty or not, on every row.
 """
 
 import csv
@@ -74,9 +74,8 @@ def read_raw_questions(path: Path) -> list[Question]:
             if any(existing == tag for _, existing in tag_rows[post_id]):
                 raise DatasetError(f"Question {post_id} carries the Tag '{tag}' twice.")
             tag_id = row["tag_id"]
-            if tag_id and (
-                id_of_name.setdefault(tag, tag_id) != tag_id
-                or name_of_id.setdefault(tag_id, tag) != tag
+            if id_of_name.setdefault(tag, tag_id) != tag_id or (
+                tag_id and name_of_id.setdefault(tag_id, tag) != tag
             ):
                 raise DatasetError(f"tag_id and tag_name are not one-to-one around '{tag}'.")
             tag_rows[post_id].append((int(row["tag_position"]), tag))
