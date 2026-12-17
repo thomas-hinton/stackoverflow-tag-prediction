@@ -255,7 +255,8 @@ Running the checks, the data exploration and the documentation screenshots are c
   choices behind them, limitations and next steps.
 - [Glossary](GLOSSARY.md): the domain language used in code, docs and issues.
 - [Score cut-off tuning and the metrics file](docs/metrics.md).
-- [Training, releasing and serving](docs/operations.md) and [development](docs/development.md).
+- [Collecting Questions, training, releasing and serving](docs/operations.md) and
+  [development](docs/development.md).
 - Architecture decisions:
   - [ADR 0001: DistilBERT fine-tuned on CPU](docs/adr/0001-distilbert-fine-tuned-on-cpu.md)
   - [ADR 0002: GitHub Releases for model artifacts](docs/adr/0002-github-releases-for-model-artifacts.md)

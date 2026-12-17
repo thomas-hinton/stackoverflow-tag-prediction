@@ -1,0 +1,1199 @@
+{
+ "items": [
+  {
+   "tags": [
+    "php",
+    "zend-framework",
+    "tree",
+    "hierarchical-data",
+    "adjacency-list-model"
+   ],
+   "score": 3,
+   "last_activity_date": 1280170764,
+   "creation_date": 1262293110,
+   "question_id": 1987101,
+   "title": "Adjacency List Model with two tables"
+  },
+  {
+   "tags": [
+    "asp.net",
+    "jquery",
+    "user-controls",
+    "master-pages",
+    "jquery-ui-datepicker"
+   ],
+   "score": 3,
+   "last_activity_date": 1488487841,
+   "creation_date": 1262293005,
+   "question_id": 1987096,
+   "title": "Why doesn&#39;t my jQuery UI datepicker work for postbacks when it works fine on initial page loads?"
+  },
+  {
+   "tags": [
+    "javascript",
+    "blackberry"
+   ],
+   "score": 0,
+   "last_activity_date": 1387378809,
+   "creation_date": 1262293001,
+   "question_id": 1987095,
+   "title": "How to force JavaScript as disabled on a webpage depending on browser (i.e. on Blackberry 8300)?"
+  },
+  {
+   "tags": [
+    "cocoa",
+    "nsview"
+   ],
+   "score": 0,
+   "last_activity_date": 1262410832,
+   "creation_date": 1262292961,
+   "question_id": 1987092,
+   "title": "Drawing tabs in an NSView"
+  },
+  {
+   "tags": [
+    "ssrs-2008",
+    "reportingservices-2005",
+    "reporting-services"
+   ],
+   "score": 1,
+   "last_activity_date": 1558897576,
+   "creation_date": 1262292936,
+   "question_id": 1987090,
+   "title": "SSRS 2008 export to MS Word issue"
+  },
+  {
+   "tags": [
+    "c#",
+    "benchmarking"
+   ],
+   "score": 1,
+   "last_activity_date": 1262292964,
+   "creation_date": 1262292824,
+   "question_id": 1987079,
+   "title": "How can I determine the amount of time a set of operations in C# require to execute?"
+  },
+  {
+   "tags": [
+    "ruby-on-rails",
+    "routes",
+    "link-to-remote"
+   ],
+   "score": 0,
+   "last_activity_date": 1262698877,
+   "creation_date": 1262292769,
+   "question_id": 1987074,
+   "title": "Strange routing problem in link_to; gotta be something simple"
+  },
+  {
+   "tags": [
+    "html",
+    "css",
+    "xhtml",
+    "w3c"
+   ],
+   "score": 107,
+   "last_activity_date": 1718516943,
+   "creation_date": 1262292586,
+   "question_id": 1987065,
+   "title": "What are best practices to order elements in &lt;head&gt;?"
+  },
+  {
+   "tags": [
+    "sql",
+    "db2"
+   ],
+   "score": 2,
+   "last_activity_date": 1369839873,
+   "creation_date": 1262292479,
+   "question_id": 1987063,
+   "title": "how to delete one of the two duplicate records in db2 database"
+  },
+  {
+   "tags": [
+    "ruby",
+    "lambda"
+   ],
+   "score": 2,
+   "last_activity_date": 1262296628,
+   "creation_date": 1262292478,
+   "question_id": 1987062,
+   "title": "Help with lambdas in Ruby"
+  },
+  {
+   "tags": [
+    "java",
+    "jakarta-ee",
+    "weblogic"
+   ],
+   "score": 16,
+   "last_activity_date": 1352589627,
+   "creation_date": 1262292475,
+   "question_id": 1987061,
+   "title": "How to work with Weblogic in Eclipse?"
+  },
+  {
+   "tags": [
+    "c#",
+    ".net",
+    "image",
+    "forms",
+    "graphics"
+   ],
+   "score": 3,
+   "last_activity_date": 1387945013,
+   "creation_date": 1262292467,
+   "question_id": 1987060,
+   "title": "How do I get access to an image of the desktop buffer in .NET?"
+  },
+  {
+   "tags": [
+    "c#",
+    ".net",
+    "image-processing"
+   ],
+   "score": 3,
+   "last_activity_date": 1306959037,
+   "creation_date": 1262292400,
+   "question_id": 1987054,
+   "title": "What&#39;s a good pixelation algorithm in C# .NET?"
+  },
+  {
+   "tags": [
+    "python",
+    "cherrypy"
+   ],
+   "score": 0,
+   "last_activity_date": 1292737444,
+   "creation_date": 1262292297,
+   "question_id": 1987042,
+   "title": "cherrypy: accessing the URI/route parameters inside a tool hook?"
+  },
+  {
+   "tags": [
+    "java"
+   ],
+   "score": 0,
+   "last_activity_date": 1262303238,
+   "creation_date": 1262292279,
+   "question_id": 1987041,
+   "title": "Initialising Array Variables"
+  },
+  {
+   "tags": [
+    "iphone",
+    "cocoa-touch",
+    "core-animation"
+   ],
+   "score": 1,
+   "last_activity_date": 1558875988,
+   "creation_date": 1262292222,
+   "question_id": 1987038,
+   "title": "Creating a scrolling counter"
+  },
+  {
+   "tags": [
+    "java",
+    "swing",
+    "concurrency",
+    "swingworker",
+    "edt"
+   ],
+   "score": 1,
+   "last_activity_date": 1262293974,
+   "creation_date": 1262292098,
+   "question_id": 1987034,
+   "title": "How to wait for object creation in EDT without blocking EDT?"
+  },
+  {
+   "tags": [
+    "visual-studio-2008",
+    "optimization",
+    "unsigned",
+    "short"
+   ],
+   "score": 3,
+   "last_activity_date": 1263158541,
+   "creation_date": 1262292058,
+   "question_id": 1987032,
+   "title": "In VB 2008, why does manipulation of shorts take longer than integers?"
+  },
+  {
+   "tags": [
+    "javascript",
+    "jquery",
+    "jquery-plugins",
+    "conflicting-libraries"
+   ],
+   "score": 1,
+   "last_activity_date": 1262292010,
+   "creation_date": 1262291823,
+   "question_id": 1987020,
+   "title": "Preventing conflict between jquery prototype/plugin methods"
+  },
+  {
+   "tags": [
+    "svn",
+    "webdav"
+   ],
+   "score": 1,
+   "last_activity_date": 1262292055,
+   "creation_date": 1262291779,
+   "question_id": 1987018,
+   "title": "How do I allow access to SVN via WebDAV based on branches?"
+  },
+  {
+   "tags": [
+    "git",
+    "gitignore"
+   ],
+   "score": 3,
+   "last_activity_date": 1263792439,
+   "creation_date": 1262291761,
+   "question_id": 1987016,
+   "title": "Gitiginore all files except those with .rst extensions?"
+  },
+  {
+   "tags": [
+    "asp.net",
+    "architecture"
+   ],
+   "score": 3,
+   "last_activity_date": 1391653491,
+   "creation_date": 1262291677,
+   "question_id": 1987013,
+   "title": "How to setup web.config for build to multi-environments without code changes?"
+  },
+  {
+   "tags": [
+    "javascript",
+    "jquery",
+    "asp.net-mvc",
+    "ajax",
+    "json"
+   ],
+   "score": 0,
+   "last_activity_date": 1262313918,
+   "creation_date": 1262291454,
+   "question_id": 1987000,
+   "title": "Send complex JavaScript object to ASP.Net MVC Action"
+  },
+  {
+   "tags": [
+    "java",
+    "jsp",
+    "jdbc",
+    "pagination"
+   ],
+   "score": 21,
+   "last_activity_date": 1548441792,
+   "creation_date": 1262291410,
+   "question_id": 1986998,
+   "title": "ResultSet to Pagination"
+  },
+  {
+   "tags": [
+    "c#",
+    "arrays",
+    "optimization",
+    "jagged-arrays"
+   ],
+   "score": 6,
+   "last_activity_date": 1330516954,
+   "creation_date": 1262291300,
+   "question_id": 1986989,
+   "title": "How does C# 3.0 jagged array performance optimization vs. rectangular arrays work?"
+  },
+  {
+   "tags": [
+    "c#",
+    "linq-to-sql"
+   ],
+   "score": 2,
+   "last_activity_date": 1262291588,
+   "creation_date": 1262291124,
+   "question_id": 1986980,
+   "title": "How can I modify this linq query to return some empty fields instead of just omitting the data that doesn&#39;t fit the join?"
+  },
+  {
+   "tags": [
+    "php",
+    "recursion"
+   ],
+   "score": 5,
+   "last_activity_date": 1262293303,
+   "creation_date": 1262291083,
+   "question_id": 1986979,
+   "title": "PHP&#39;s ability to handle recursion"
+  },
+  {
+   "tags": [
+    "python",
+    "sqlite"
+   ],
+   "score": 1,
+   "last_activity_date": 1262295060,
+   "creation_date": 1262291070,
+   "question_id": 1986978,
+   "title": "Create a text file in python using values from a sqlite database"
+  },
+  {
+   "tags": [
+    "multithreading",
+    "webserver",
+    "multiprocessing"
+   ],
+   "score": -3,
+   "last_activity_date": 1262294714,
+   "creation_date": 1262291051,
+   "question_id": 1986976,
+   "title": "Multi-process webserver vs multi threaded web server?"
+  },
+  {
+   "tags": [
+    "stylesheet"
+   ],
+   "score": 2,
+   "last_activity_date": 1262291478,
+   "creation_date": 1262291016,
+   "question_id": 1986972,
+   "title": "How to achieve web site customization like iGoogle?"
+  },
+  {
+   "tags": [
+    "asp.net",
+    "iis-7",
+    "http-status-codes",
+    "custom-error-pages"
+   ],
+   "score": 1,
+   "last_activity_date": 1262365822,
+   "creation_date": 1262290960,
+   "question_id": 1986970,
+   "title": "Get long descriptions of http status codes in asp.net (IIS7)"
+  },
+  {
+   "tags": [
+    "c++",
+    "c",
+    "static"
+   ],
+   "score": 3,
+   "last_activity_date": 1262335105,
+   "creation_date": 1262290958,
+   "question_id": 1986969,
+   "title": "static initialization in c"
+  },
+  {
+   "tags": [
+    "qt-creator"
+   ],
+   "score": 5,
+   "last_activity_date": 1379342173,
+   "creation_date": 1262290944,
+   "question_id": 1986967,
+   "title": "Can I use QtCreator to create Windows install for a Qt Windows Application?"
+  },
+  {
+   "tags": [
+    "c++",
+    "memcpy",
+    "stdstring",
+    "c++03"
+   ],
+   "score": 40,
+   "last_activity_date": 1531518115,
+   "creation_date": 1262290936,
+   "question_id": 1986966,
+   "title": "Does &quot;&amp;s[0]&quot; point to contiguous characters in a std::string?"
+  },
+  {
+   "tags": [
+    "c#",
+    ".net",
+    "windows",
+    "security",
+    "multithreading"
+   ],
+   "score": 3,
+   "last_activity_date": 1345197914,
+   "creation_date": 1262290916,
+   "question_id": 1986965,
+   "title": "Thread security in sandboxed AppDomain"
+  },
+  {
+   "tags": [
+    "naming-conventions",
+    "lisp",
+    "clojure"
+   ],
+   "score": 36,
+   "last_activity_date": 1368448998,
+   "creation_date": 1262290819,
+   "question_id": 1986961,
+   "title": "How is the `*var-name*` naming-convention used in clojure?"
+  },
+  {
+   "tags": [
+    "asp.net-mvc",
+    "formatting",
+    "automapper"
+   ],
+   "score": 6,
+   "last_activity_date": 1675091237,
+   "creation_date": 1262290807,
+   "question_id": 1986960,
+   "title": "ASP.NET MVC ViewModel mapping with custom formatting"
+  },
+  {
+   "tags": [
+    "macos",
+    "process",
+    "terminal",
+    "activity-monitor"
+   ],
+   "score": 9,
+   "last_activity_date": 1651323719,
+   "creation_date": 1262290613,
+   "question_id": 1986954,
+   "title": "Sample a process on Mac OS X from a C/C++ program"
+  },
+  {
+   "tags": [
+    "javascript",
+    "jstl"
+   ],
+   "score": 0,
+   "last_activity_date": 1262292844,
+   "creation_date": 1262290565,
+   "question_id": 1986953,
+   "title": "Passing bad string as javascript parameter"
+  },
+  {
+   "tags": [
+    "embedded-linux"
+   ],
+   "score": 1,
+   "last_activity_date": 1262292455,
+   "creation_date": 1262290474,
+   "question_id": 1986948,
+   "title": "Can not access size variable in file created by objcopy"
+  },
+  {
+   "tags": [
+    "iphone",
+    "sqlite",
+    "uitableview"
+   ],
+   "score": -2,
+   "last_activity_date": 1262331642,
+   "creation_date": 1262290426,
+   "question_id": 1986945,
+   "title": "Problem with Save Data"
+  },
+  {
+   "tags": [
+    "java",
+    "text",
+    "similarity",
+    "tf-idf"
+   ],
+   "score": 5,
+   "last_activity_date": 1478244814,
+   "creation_date": 1262290387,
+   "question_id": 1986943,
+   "title": "tf idf similarity"
+  },
+  {
+   "tags": [
+    "csv",
+    "file-upload"
+   ],
+   "score": 0,
+   "last_activity_date": 1262291661,
+   "creation_date": 1262290161,
+   "question_id": 1986932,
+   "title": "csv file upload"
+  },
+  {
+   "tags": [
+    "java"
+   ],
+   "score": 2,
+   "last_activity_date": 1262291860,
+   "creation_date": 1262290008,
+   "question_id": 1986925,
+   "title": "Declaring array variables"
+  },
+  {
+   "tags": [
+    "c++",
+    "cstdint"
+   ],
+   "score": 10,
+   "last_activity_date": 1712496250,
+   "creation_date": 1262289880,
+   "question_id": 1986918,
+   "title": "Why don&#39;t we have &lt;cstdfloat&gt; in C++?"
+  },
+  {
+   "tags": [
+    "orm",
+    "model",
+    "sqlalchemy"
+   ],
+   "score": 6,
+   "last_activity_date": 1400842804,
+   "creation_date": 1262289784,
+   "question_id": 1986912,
+   "title": "SQLAlchemy Custom Type Which Contains Multiple Columns"
+  },
+  {
+   "tags": [
+    "shell",
+    "scripting",
+    "batch-file",
+    "dos"
+   ],
+   "score": 1,
+   "last_activity_date": 1262306328,
+   "creation_date": 1262289621,
+   "question_id": 1986908,
+   "title": "Batch script to take backup of all *.c and *.h files"
+  },
+  {
+   "tags": [
+    "php",
+    "unit-testing",
+    "cakephp"
+   ],
+   "score": 0,
+   "last_activity_date": 1263346336,
+   "creation_date": 1262289593,
+   "question_id": 1986907,
+   "title": "Can CakePHP&#39;s testAction method survive a redirect call?"
+  },
+  {
+   "tags": [
+    "sql-server",
+    "stored-procedures",
+    "copy",
+    "smo"
+   ],
+   "score": 1,
+   "last_activity_date": 1262299026,
+   "creation_date": 1262289571,
+   "question_id": 1986904,
+   "title": "Keeping db structure and procs in sync"
+  },
+  {
+   "tags": [
+    "java",
+    "mysql",
+    "sql-server",
+    "jdbc",
+    "communication"
+   ],
+   "score": 1,
+   "last_activity_date": 1262291328,
+   "creation_date": 1262289535,
+   "question_id": 1986902,
+   "title": "com.mysql.jdbc.exceptions.jdbc4.CommunicationsException when using JDBC to access remote MySQL database"
+  },
+  {
+   "tags": [
+    "php",
+    "ajax",
+    "security"
+   ],
+   "score": 2,
+   "last_activity_date": 1262337668,
+   "creation_date": 1262289506,
+   "question_id": 1986901,
+   "title": "Echoing external XML Files"
+  },
+  {
+   "tags": [
+    "iphone"
+   ],
+   "score": -1,
+   "last_activity_date": 1262298240,
+   "creation_date": 1262289441,
+   "question_id": 1986898,
+   "title": "Iphone SDK Sending Data using Carrier Data Network?"
+  },
+  {
+   "tags": [
+    "javascript",
+    "function",
+    "performance"
+   ],
+   "score": 3507,
+   "last_activity_date": 1729943642,
+   "creation_date": 1262289385,
+   "question_id": 1986896,
+   "title": "What is the difference between call and apply?"
+  },
+  {
+   "tags": [
+    "php",
+    "mysql",
+    "timezone"
+   ],
+   "score": 0,
+   "last_activity_date": 1262303734,
+   "creation_date": 1262289380,
+   "question_id": 1986895,
+   "title": "How to save time as UTC time in php/mysql?"
+  },
+  {
+   "tags": [
+    "c#",
+    ".net",
+    "xml-serialization",
+    "settings"
+   ],
+   "score": 2,
+   "last_activity_date": 1307004982,
+   "creation_date": 1262289212,
+   "question_id": 1986886,
+   "title": "Store custom application settings in XML"
+  },
+  {
+   "tags": [
+    "com",
+    "vb6",
+    "urlencode"
+   ],
+   "score": 3,
+   "last_activity_date": 1262463645,
+   "creation_date": 1262289191,
+   "question_id": 1986885,
+   "title": "Is there a COM accessible library to allow URL Encoding?"
+  },
+  {
+   "tags": [
+    "delphi",
+    "event-handling",
+    "delphi-2010",
+    "onmousemove"
+   ],
+   "score": 8,
+   "last_activity_date": 1580745890,
+   "creation_date": 1262288969,
+   "question_id": 1986872,
+   "title": "Why does OnMouseMove fire repeatedly when the mouse is not moving in D2010?"
+  },
+  {
+   "tags": [
+    "html"
+   ],
+   "score": 1,
+   "last_activity_date": 1262292207,
+   "creation_date": 1262288827,
+   "question_id": 1986866,
+   "title": "Shortened HTML text and malformed tags"
+  },
+  {
+   "tags": [
+    "algorithm",
+    "random",
+    "probability",
+    "clrs"
+   ],
+   "score": 22,
+   "last_activity_date": 1723097316,
+   "creation_date": 1262288724,
+   "question_id": 1986859,
+   "title": "Unbiased random number generator using a biased one"
+  },
+  {
+   "tags": [
+    "c#",
+    "facebook"
+   ],
+   "score": 0,
+   "last_activity_date": 1262289336,
+   "creation_date": 1262288674,
+   "question_id": 1986857,
+   "title": "vs2008 c#: Facebook very simple beginner application"
+  },
+  {
+   "tags": [
+    "ruby-on-rails",
+    "openid",
+    "rubygems",
+    "authlogic"
+   ],
+   "score": 0,
+   "last_activity_date": 1294752921,
+   "creation_date": 1262288549,
+   "question_id": 1986851,
+   "title": "Authlogic/OpenID Authentication Fails Using Warp Drive"
+  },
+  {
+   "tags": [
+    "xml",
+    "silverlight",
+    "flickr"
+   ],
+   "score": 0,
+   "last_activity_date": 1262466071,
+   "creation_date": 1262288524,
+   "question_id": 1986849,
+   "title": "How to get Title Description and URL from Filckr for a set of photos"
+  },
+  {
+   "tags": [
+    "javascript",
+    "firefox",
+    "xpath",
+    "greasemonkey",
+    "onclick"
+   ],
+   "score": 1,
+   "last_activity_date": 1278746400,
+   "creation_date": 1262288500,
+   "question_id": 1986846,
+   "title": "Updating onclick&#39;s string value with Greasemonkey"
+  },
+  {
+   "tags": [
+    "php",
+    "zend-framework",
+    "zend-mail"
+   ],
+   "score": 1,
+   "last_activity_date": 1375676959,
+   "creation_date": 1262288257,
+   "question_id": 1986833,
+   "title": "Zend_Mail: How to fix PHP fatal error: Allowed memory size exhausted?"
+  },
+  {
+   "tags": [
+    "algorithm",
+    "coin-change"
+   ],
+   "score": 10,
+   "last_activity_date": 1737294642,
+   "creation_date": 1262288177,
+   "question_id": 1986828,
+   "title": "Coin changing algorithm"
+  },
+  {
+   "tags": [
+    ".htaccess",
+    "mod-rewrite"
+   ],
+   "score": 0,
+   "last_activity_date": 1262305231,
+   "creation_date": 1262288170,
+   "question_id": 1986827,
+   "title": "URL rewrite issues using .htaccess"
+  },
+  {
+   "tags": [
+    "timer",
+    "common-lisp"
+   ],
+   "score": 12,
+   "last_activity_date": 1581085676,
+   "creation_date": 1262288030,
+   "question_id": 1986822,
+   "title": "Common Lisp Timer"
+  },
+  {
+   "tags": [
+    "c++",
+    "avl-tree"
+   ],
+   "score": 2,
+   "last_activity_date": 1450391710,
+   "creation_date": 1262288026,
+   "question_id": 1986821,
+   "title": "Balance factor of nodes in AVL Tree"
+  },
+  {
+   "tags": [
+    "html",
+    "xhtml",
+    "w3c",
+    "doctype"
+   ],
+   "score": 9,
+   "last_activity_date": 1276157547,
+   "creation_date": 1262288021,
+   "question_id": 1986819,
+   "title": "Does every html page with doctype need internet connection to render page properly?"
+  },
+  {
+   "tags": [
+    "ruby",
+    "recursion"
+   ],
+   "score": 3,
+   "last_activity_date": 1350951376,
+   "creation_date": 1262287986,
+   "question_id": 1986815,
+   "title": "Improve this recursive function for hash traversal in Ruby"
+  },
+  {
+   "tags": [
+    "c#",
+    "active-directory"
+   ],
+   "score": 0,
+   "last_activity_date": 1262299660,
+   "creation_date": 1262287925,
+   "question_id": 1986813,
+   "title": "Change Local user settings from within c#"
+  },
+  {
+   "tags": [
+    "asp.net",
+    "html",
+    "xml"
+   ],
+   "score": 0,
+   "last_activity_date": 1262288327,
+   "creation_date": 1262287915,
+   "question_id": 1986811,
+   "title": "How do I display HTML or XML in an HTML document unrendered?"
+  },
+  {
+   "tags": [
+    "delphi",
+    "deployment",
+    "soap-client"
+   ],
+   "score": 1,
+   "last_activity_date": 1269984805,
+   "creation_date": 1262287875,
+   "question_id": 1986806,
+   "title": "How to deploy a Delphi Soap Client (.EXE) on a Windows XP/Windows 2003?"
+  },
+  {
+   "tags": [
+    "python",
+    "unit-testing",
+    "ipython",
+    "doctest"
+   ],
+   "score": 3,
+   "last_activity_date": 1262765573,
+   "creation_date": 1262287847,
+   "question_id": 1986805,
+   "title": "How to use ipython&#39;s IPShellEmbed from within a running doctest"
+  },
+  {
+   "tags": [
+    "iphone",
+    "objective-c",
+    "uisearchbar",
+    "uisearchdisplaycontroller"
+   ],
+   "score": 2,
+   "last_activity_date": 1262297755,
+   "creation_date": 1262287733,
+   "question_id": 1986797,
+   "title": "Smooth transition to &quot;full screen&quot; when using UISearchDisplayController"
+  },
+  {
+   "tags": [
+    "mysql"
+   ],
+   "score": 3,
+   "last_activity_date": 1269798488,
+   "creation_date": 1262287721,
+   "question_id": 1986794,
+   "title": "Migrating server, don&#39;t wanna lose MySQL data. Is Master-Master setup viable?"
+  },
+  {
+   "tags": [
+    "openxml"
+   ],
+   "score": 15,
+   "last_activity_date": 1376246246,
+   "creation_date": 1262287703,
+   "question_id": 1986792,
+   "title": "How much has Open XML caught on?"
+  },
+  {
+   "tags": [
+    "iphone",
+    "objective-c",
+    "ocmock"
+   ],
+   "score": 0,
+   "last_activity_date": 1262479047,
+   "creation_date": 1262287488,
+   "question_id": 1986775,
+   "title": "Not feasible to call NSInvocation from a SenTestCase derived class?"
+  },
+  {
+   "tags": [
+    "asp.net",
+    "javascript",
+    "postback"
+   ],
+   "score": 0,
+   "last_activity_date": 1262288609,
+   "creation_date": 1262287403,
+   "question_id": 1986769,
+   "title": "Javascript cannot find hidden Field in ASP.NET?"
+  },
+  {
+   "tags": [
+    "sql-server",
+    "delimiter",
+    "backspace"
+   ],
+   "score": 0,
+   "last_activity_date": 1262654616,
+   "creation_date": 1262287329,
+   "question_id": 1986766,
+   "title": "Parsing backspace delimted text files using sqlserver 2005"
+  },
+  {
+   "tags": [
+    "php",
+    "xml",
+    "comments",
+    "extract"
+   ],
+   "score": 2,
+   "last_activity_date": 1516496986,
+   "creation_date": 1262287310,
+   "question_id": 1986764,
+   "title": "How to retrieve comments from within an XML Document in PHP"
+  },
+  {
+   "tags": [
+    "objective-c",
+    "cocoa",
+    "core-data"
+   ],
+   "score": 1,
+   "last_activity_date": 1262288244,
+   "creation_date": 1262287235,
+   "question_id": 1986760,
+   "title": "Problem accessing relationship objects in an NSManagedObject"
+  },
+  {
+   "tags": [
+    "android",
+    "ringtone"
+   ],
+   "score": 12,
+   "last_activity_date": 1400494313,
+   "creation_date": 1262287217,
+   "question_id": 1986756,
+   "title": "Setting Ringtone in Android"
+  },
+  {
+   "tags": [
+    "php",
+    "timezone"
+   ],
+   "score": 0,
+   "last_activity_date": 1262287989,
+   "creation_date": 1262287184,
+   "question_id": 1986753,
+   "title": "PHP conflict when trying to set timezone more than once"
+  },
+  {
+   "tags": [
+    "prolog",
+    "prolog-setof"
+   ],
+   "score": 5,
+   "last_activity_date": 1402742825,
+   "creation_date": 1262287136,
+   "question_id": 1986751,
+   "title": "existential qualifier in prolog, using setof / bagof"
+  },
+  {
+   "tags": [
+    "ruby-on-rails",
+    "database-design",
+    "jsp",
+    "entity-relationship"
+   ],
+   "score": 0,
+   "last_activity_date": 1366195850,
+   "creation_date": 1262287064,
+   "question_id": 1986746,
+   "title": "Database Relationship in JSP like Ruby-on-Rails"
+  },
+  {
+   "tags": [
+    "php",
+    "filesystems"
+   ],
+   "score": 1,
+   "last_activity_date": 1262293157,
+   "creation_date": 1262286986,
+   "question_id": 1986738,
+   "title": "How to get an array of all sub directories for a specified path?"
+  },
+  {
+   "tags": [
+    "objective-c",
+    "nsmutabledictionary"
+   ],
+   "score": 44,
+   "last_activity_date": 1684751104,
+   "creation_date": 1262286978,
+   "question_id": 1986736,
+   "title": "NSMutableDictionary thread safety"
+  },
+  {
+   "tags": [
+    "actionscript-3",
+    "date",
+    "period"
+   ],
+   "score": 0,
+   "last_activity_date": 1262370021,
+   "creation_date": 1262286960,
+   "question_id": 1986734,
+   "title": "Get date from period number in Actionscript"
+  },
+  {
+   "tags": [
+    "java",
+    "uniqueidentifier",
+    "uuid"
+   ],
+   "score": 71,
+   "last_activity_date": 1712302943,
+   "creation_date": 1262286939,
+   "question_id": 1986732,
+   "title": "How to get a unique computer identifier in Java (like disk ID or motherboard ID)?"
+  },
+  {
+   "tags": [
+    "multithreading",
+    "interrupt-handling"
+   ],
+   "score": 2,
+   "last_activity_date": 1262288659,
+   "creation_date": 1262286938,
+   "question_id": 1986731,
+   "title": "Interrupt handlers executed in a different thread?"
+  },
+  {
+   "tags": [
+    "iphone",
+    "objective-c",
+    "xml",
+    "uitableview"
+   ],
+   "score": 0,
+   "last_activity_date": 1262316708,
+   "creation_date": 1262286821,
+   "question_id": 1986725,
+   "title": "iPhone: How to populate a table view from XML data?"
+  },
+  {
+   "tags": [
+    "visual-studio-2008",
+    "forms",
+    "controls",
+    "designmode"
+   ],
+   "score": 0,
+   "last_activity_date": 1262287505,
+   "creation_date": 1262286725,
+   "question_id": 1986717,
+   "title": "Visual Studio 2008 IDE errors with Inherited UserControls"
+  },
+  {
+   "tags": [
+    "ios",
+    "web-applications",
+    "zend-framework"
+   ],
+   "score": 3,
+   "last_activity_date": 1704829574,
+   "creation_date": 1262286678,
+   "question_id": 1986714,
+   "title": "Best Practices: What I should know before creating a web app API for an iPhone app?"
+  },
+  {
+   "tags": [
+    "python",
+    "data-structures"
+   ],
+   "score": 15,
+   "last_activity_date": 1427104421,
+   "creation_date": 1262286612,
+   "question_id": 1986712,
+   "title": "Data Structures in Python"
+  },
+  {
+   "tags": [
+    "asp.net",
+    "javascript",
+    "html"
+   ],
+   "score": 2,
+   "last_activity_date": 1262620677,
+   "creation_date": 1262286580,
+   "question_id": 1986708,
+   "title": "Best practice for preventing saving malicious client script in HTML"
+  },
+  {
+   "tags": [
+    "iphone",
+    "objective-c",
+    "uiviewcontroller",
+    "uiscrollview"
+   ],
+   "score": 0,
+   "last_activity_date": 1299582613,
+   "creation_date": 1262286574,
+   "question_id": 1986707,
+   "title": "Weird Touch Point value returned when used with scroll view controller"
+  },
+  {
+   "tags": [
+    "sql",
+    "design-patterns",
+    "terminology"
+   ],
+   "score": 3,
+   "last_activity_date": 1275516378,
+   "creation_date": 1262286545,
+   "question_id": 1986706,
+   "title": "What&#39;s the proper name for an &quot;add-on&quot; table?"
+  },
+  {
+   "tags": [
+    "flash",
+    "zend-framework",
+    "flash-media-server",
+    "zend-amf"
+   ],
+   "score": 1,
+   "last_activity_date": 1276606449,
+   "creation_date": 1262286542,
+   "question_id": 1986705,
+   "title": "how to connect from Flash Media Server 3.5 to Zend_Amf"
+  },
+  {
+   "tags": [
+    "asp.net",
+    "gac"
+   ],
+   "score": 0,
+   "last_activity_date": 1262286708,
+   "creation_date": 1262286430,
+   "question_id": 1986699,
+   "title": "Don&#39;t see certain assemblies in the GAC"
+  }
+ ],
+ "has_more": true,
+ "quota_max": 300,
+ "quota_remaining": 295
+}

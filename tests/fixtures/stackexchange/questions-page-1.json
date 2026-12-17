@@ -1,0 +1,1205 @@
+{
+ "items": [
+  {
+   "tags": [
+    "javascript",
+    "jquery",
+    "css",
+    "rating"
+   ],
+   "score": 107,
+   "last_activity_date": 1742920884,
+   "creation_date": 1262303785,
+   "question_id": 1987524,
+   "title": "Turn a number into star rating display using jQuery and CSS"
+  },
+  {
+   "tags": [
+    "django"
+   ],
+   "score": 0,
+   "last_activity_date": 1341288581,
+   "creation_date": 1262303773,
+   "question_id": 1987522,
+   "title": "django change label in a included .html form template - e.g. from &quot;Add&quot; to &quot;Save&quot;"
+  },
+  {
+   "tags": [
+    "sql-server",
+    "sql-server-2008",
+    "ssms"
+   ],
+   "score": 13,
+   "last_activity_date": 1560273518,
+   "creation_date": 1262303383,
+   "question_id": 1987517,
+   "title": "How to expand active file tab names in SQL Management Studio?"
+  },
+  {
+   "tags": [
+    "asp.net",
+    "javascript",
+    "database"
+   ],
+   "score": 1,
+   "last_activity_date": 1262304509,
+   "creation_date": 1262303345,
+   "question_id": 1987516,
+   "title": "Assigning variable to Repeater value"
+  },
+  {
+   "tags": [
+    "xcode",
+    "macos",
+    "cocoa-bindings",
+    "libraries"
+   ],
+   "score": 0,
+   "last_activity_date": 1262322268,
+   "creation_date": 1262303256,
+   "question_id": 1987514,
+   "title": "lost library when recompiling Obj-C project"
+  },
+  {
+   "tags": [
+    "php",
+    "encoding",
+    "utf-8"
+   ],
+   "score": 1,
+   "last_activity_date": 1262340016,
+   "creation_date": 1262303086,
+   "question_id": 1987508,
+   "title": "Is there something magical about this? The file always turns to ANSI"
+  },
+  {
+   "tags": [
+    "c#",
+    "asp.net",
+    "deployment",
+    "teamcity"
+   ],
+   "score": 76,
+   "last_activity_date": 1458258250,
+   "creation_date": 1262303065,
+   "question_id": 1987507,
+   "title": "How to deploy after a build with TeamCity?"
+  },
+  {
+   "tags": [
+    "cocoa",
+    "nsdate"
+   ],
+   "score": 7,
+   "last_activity_date": 1385388995,
+   "creation_date": 1262302999,
+   "question_id": 1987506,
+   "title": "NSDate between two given NSDates"
+  },
+  {
+   "tags": [
+    "python",
+    "django",
+    "django-authentication",
+    "django-permissions"
+   ],
+   "score": 1,
+   "last_activity_date": 1262303883,
+   "creation_date": 1262302762,
+   "question_id": 1987496,
+   "title": "How to get Permissions to inherit from User&#39;s Groups?"
+  },
+  {
+   "tags": [
+    "javascript",
+    "doctype"
+   ],
+   "score": 10,
+   "last_activity_date": 1387378527,
+   "creation_date": 1262302671,
+   "question_id": 1987493,
+   "title": "Read doctype with JavaScript"
+  },
+  {
+   "tags": [
+    "c#",
+    "type-inference"
+   ],
+   "score": 4,
+   "last_activity_date": 1303900007,
+   "creation_date": 1262302412,
+   "question_id": 1987485,
+   "title": "Conditionally assign C# var: As elegant as it gets?"
+  },
+  {
+   "tags": [
+    "f#",
+    "translation"
+   ],
+   "score": 3,
+   "last_activity_date": 1262309090,
+   "creation_date": 1262302158,
+   "question_id": 1987477,
+   "title": "How to call C# method taking a parameter of type Expression&lt;T&gt; from F#?"
+  },
+  {
+   "tags": [
+    "excel"
+   ],
+   "score": 1,
+   "last_activity_date": 1358943583,
+   "creation_date": 1262302047,
+   "question_id": 1987474,
+   "title": "excel data same row"
+  },
+  {
+   "tags": [
+    "nhibernate",
+    "hibernate",
+    "hql",
+    "criteria"
+   ],
+   "score": 2,
+   "last_activity_date": 1262391689,
+   "creation_date": 1262301997,
+   "question_id": 1987471,
+   "title": "NHibernate - Exclude a property from a projection list (select clause)?"
+  },
+  {
+   "tags": [
+    "xslt",
+    "xpath"
+   ],
+   "score": 5,
+   "last_activity_date": 1678919047,
+   "creation_date": 1262301990,
+   "question_id": 1987470,
+   "title": "XPath to get Unique Element Names"
+  },
+  {
+   "tags": [
+    "python",
+    "logging",
+    "decorator",
+    "python-logging"
+   ],
+   "score": 110,
+   "last_activity_date": 1679646285,
+   "creation_date": 1262301846,
+   "question_id": 1987468,
+   "title": "Determining if root logger is set to DEBUG level in Python?"
+  },
+  {
+   "tags": [
+    "dictionary",
+    "geolocation",
+    "shapefile"
+   ],
+   "score": 0,
+   "last_activity_date": 1262301860,
+   "creation_date": 1262301668,
+   "question_id": 1987462,
+   "title": "Query shapefiles for the administrative area of a lat/lng"
+  },
+  {
+   "tags": [
+    "sql-server",
+    "floating-point"
+   ],
+   "score": 1,
+   "last_activity_date": 1338998334,
+   "creation_date": 1262301475,
+   "question_id": 1987452,
+   "title": "How can a sum of a column in sql server where values are 2 decimal places result in 0000000000087?"
+  },
+  {
+   "tags": [
+    "c++"
+   ],
+   "score": -3,
+   "last_activity_date": 1304252913,
+   "creation_date": 1262301356,
+   "question_id": 1987448,
+   "title": "Why is being explicit in C++ required?"
+  },
+  {
+   "tags": [
+    "c#",
+    "http",
+    "post",
+    "pastie"
+   ],
+   "score": 1,
+   "last_activity_date": 1677251028,
+   "creation_date": 1262301041,
+   "question_id": 1987440,
+   "title": "submitting posts on pastie, or pastebin in C#"
+  },
+  {
+   "tags": [
+    "javascript",
+    "jquery",
+    "html",
+    "forms"
+   ],
+   "score": 4,
+   "last_activity_date": 1608726913,
+   "creation_date": 1262300983,
+   "question_id": 1987439,
+   "title": "Space bar not working in form fields"
+  },
+  {
+   "tags": [
+    "html",
+    "django",
+    "forms",
+    "django-forms"
+   ],
+   "score": 5,
+   "last_activity_date": 1262304049,
+   "creation_date": 1262300880,
+   "question_id": 1987436,
+   "title": "HTML Form Building / Django request.POST help"
+  },
+  {
+   "tags": [
+    "richtextbox",
+    "contenteditable",
+    "richtext",
+    "richedit",
+    "richtextediting"
+   ],
+   "score": 7,
+   "last_activity_date": 1438594276,
+   "creation_date": 1262300864,
+   "question_id": 1987435,
+   "title": "contentEditable cursor position/style in FireFox"
+  },
+  {
+   "tags": [
+    "mysql",
+    "unicode",
+    "phpmyadmin"
+   ],
+   "score": 0,
+   "last_activity_date": 1262305165,
+   "creation_date": 1262300739,
+   "question_id": 1987427,
+   "title": "Unicode Spreadsheet to MySQL"
+  },
+  {
+   "tags": [
+    "actionscript"
+   ],
+   "score": 0,
+   "last_activity_date": 1361978318,
+   "creation_date": 1262300581,
+   "question_id": 1987419,
+   "title": "Can anybody please explain the following piece of Flash ActionScript?"
+  },
+  {
+   "tags": [
+    "c#",
+    "asp.net",
+    "ascx",
+    "findcontrol"
+   ],
+   "score": 1,
+   "last_activity_date": 1262300775,
+   "creation_date": 1262300579,
+   "question_id": 1987418,
+   "title": "ASP.NET Is there a better way to find controls that are within other controls?"
+  },
+  {
+   "tags": [
+    "c#",
+    "linq",
+    "linq-to-sql"
+   ],
+   "score": 4,
+   "last_activity_date": 1262311425,
+   "creation_date": 1262300564,
+   "question_id": 1987417,
+   "title": "How to groupBy in linq to sql?"
+  },
+  {
+   "tags": [
+    "c++",
+    "c",
+    "compilation"
+   ],
+   "score": 2,
+   "last_activity_date": 1262619240,
+   "creation_date": 1262300535,
+   "question_id": 1987413,
+   "title": "Inclusion of unused symbols in object files by compiler in C vs C++"
+  },
+  {
+   "tags": [
+    "php",
+    "linux",
+    "windows",
+    "unix"
+   ],
+   "score": 1,
+   "last_activity_date": 1392929616,
+   "creation_date": 1262300228,
+   "question_id": 1987402,
+   "title": "Check what server the application is running on?"
+  },
+  {
+   "tags": [
+    "actionscript"
+   ],
+   "score": 0,
+   "last_activity_date": 1262560186,
+   "creation_date": 1262300130,
+   "question_id": 1987395,
+   "title": "Is there a way to test ActionScript without having Flash installed?"
+  },
+  {
+   "tags": [
+    "eclipse",
+    "eclipse-plugin"
+   ],
+   "score": 17,
+   "last_activity_date": 1364132374,
+   "creation_date": 1262300080,
+   "question_id": 1987391,
+   "title": "What are the default Eclipse update sites?"
+  },
+  {
+   "tags": [
+    "javascript",
+    "scope"
+   ],
+   "score": 0,
+   "last_activity_date": 1387378726,
+   "creation_date": 1262300067,
+   "question_id": 1987390,
+   "title": "Updating another element on event fire"
+  },
+  {
+   "tags": [
+    "ruby",
+    "datamapper"
+   ],
+   "score": 2,
+   "last_activity_date": 1262350253,
+   "creation_date": 1262299951,
+   "question_id": 1987386,
+   "title": "Foreign key name in DataMapper associations"
+  },
+  {
+   "tags": [
+    "bash",
+    "scripting",
+    "wget"
+   ],
+   "score": 0,
+   "last_activity_date": 1262468273,
+   "creation_date": 1262299851,
+   "question_id": 1987381,
+   "title": "Bash scripting: How do I parse the output of a command and perform an action based on that output?"
+  },
+  {
+   "tags": [
+    "c#",
+    "while-loop",
+    "break"
+   ],
+   "score": 75,
+   "last_activity_date": 1607040928,
+   "creation_date": 1262299819,
+   "question_id": 1987379,
+   "title": "Break out of a while loop that contains a switch statement"
+  },
+  {
+   "tags": [
+    "mysql",
+    "optimization",
+    "indexing",
+    "sql-delete"
+   ],
+   "score": 5,
+   "last_activity_date": 1436017030,
+   "creation_date": 1262299669,
+   "question_id": 1987375,
+   "title": "MySQL delete statement optimization"
+  },
+  {
+   "tags": [
+    "visual-studio",
+    "visual-web-developer",
+    "createuserwizard"
+   ],
+   "score": -1,
+   "last_activity_date": 1262393152,
+   "creation_date": 1262299661,
+   "question_id": 1987374,
+   "title": "Visual Web Developer - ASP.NET Web Application Administration PROBLEM"
+  },
+  {
+   "tags": [
+    "javascript",
+    "html"
+   ],
+   "score": 0,
+   "last_activity_date": 1604375028,
+   "creation_date": 1262299646,
+   "question_id": 1987373,
+   "title": "Swapping images using javascript"
+  },
+  {
+   "tags": [
+    "android",
+    "iis-7",
+    "ftp"
+   ],
+   "score": 2,
+   "last_activity_date": 1262299612,
+   "creation_date": 1262299612,
+   "question_id": 1987372,
+   "title": "IIS 7.5 FTP 550 Error for No Reason"
+  },
+  {
+   "tags": [
+    "data-structures",
+    "file-format"
+   ],
+   "score": 8,
+   "last_activity_date": 1376000782,
+   "creation_date": 1262299404,
+   "question_id": 1987367,
+   "title": "Semantic (or symbolic) Representation of Music"
+  },
+  {
+   "tags": [
+    "unit-testing",
+    "scala",
+    "specs",
+    "sbt"
+   ],
+   "score": 2,
+   "last_activity_date": 1264288332,
+   "creation_date": 1262299121,
+   "question_id": 1987355,
+   "title": "How to eliminate stack trace when running Specs through SBT?"
+  },
+  {
+   "tags": [
+    "ruby-on-rails",
+    "testing",
+    "internationalization"
+   ],
+   "score": 14,
+   "last_activity_date": 1715902272,
+   "creation_date": 1262299094,
+   "question_id": 1987354,
+   "title": "How to set locale default_url_options for functional tests (Rails)"
+  },
+  {
+   "tags": [
+    "flash",
+    "actionscript-3",
+    "events"
+   ],
+   "score": 1,
+   "last_activity_date": 1262344034,
+   "creation_date": 1262299029,
+   "question_id": 1987352,
+   "title": "ordering of EnterFrame events"
+  },
+  {
+   "tags": [
+    "django",
+    "django-models"
+   ],
+   "score": 1,
+   "last_activity_date": 1262301509,
+   "creation_date": 1262298988,
+   "question_id": 1987349,
+   "title": "django delete problem - deleting more than one object with a OneToOneField relationship - got MultipleObjectsReturned error"
+  },
+  {
+   "tags": [
+    "c#",
+    "datagridview",
+    "datasource",
+    "selection"
+   ],
+   "score": 5,
+   "last_activity_date": 1262396478,
+   "creation_date": 1262298923,
+   "question_id": 1987347,
+   "title": "DataGridView: Keep selections after datasource is changed?"
+  },
+  {
+   "tags": [
+    ".net",
+    "windows",
+    "internet-explorer",
+    "scheduling",
+    "scheduled-tasks"
+   ],
+   "score": 67,
+   "last_activity_date": 1672281239,
+   "creation_date": 1262298791,
+   "question_id": 1987345,
+   "title": "Recommended method for loading a URL via a scheduled task on Windows"
+  },
+  {
+   "tags": [
+    "php",
+    "regex",
+    "csv",
+    "preg-split"
+   ],
+   "score": 3,
+   "last_activity_date": 1262336552,
+   "creation_date": 1262298570,
+   "question_id": 1987341,
+   "title": "preg_split commas not inside parenthesis"
+  },
+  {
+   "tags": [
+    "excel",
+    "passwords",
+    "vba"
+   ],
+   "score": 3,
+   "last_activity_date": 1262852008,
+   "creation_date": 1262298368,
+   "question_id": 1987333,
+   "title": "Excel VBA: Secure way to get user&#39;s database login/password for connection string?"
+  },
+  {
+   "tags": [
+    "php",
+    "class",
+    "variables"
+   ],
+   "score": 2,
+   "last_activity_date": 1262301227,
+   "creation_date": 1262298178,
+   "question_id": 1987326,
+   "title": "Sharing var from one function to the other function in PHP Class"
+  },
+  {
+   "tags": [
+    "vb.net",
+    "byte",
+    "combinations"
+   ],
+   "score": 0,
+   "last_activity_date": 1262336664,
+   "creation_date": 1262298174,
+   "question_id": 1987325,
+   "title": "reorganizing a series of 19 bytes into every single combination of any length"
+  },
+  {
+   "tags": [
+    "iphone",
+    "objective-c",
+    "uinavigationbar",
+    "uitabbar"
+   ],
+   "score": 2,
+   "last_activity_date": 1300010741,
+   "creation_date": 1262298009,
+   "question_id": 1987317,
+   "title": "Hiding TabBar within a UINavigation Screen Causes 20 Pixel Shift of the Screen in iPhone SDK 3.1"
+  },
+  {
+   "tags": [
+    "javascript",
+    "json",
+    "extjs",
+    "httpwebrequest"
+   ],
+   "score": 1,
+   "last_activity_date": 1304701748,
+   "creation_date": 1262297573,
+   "question_id": 1987305,
+   "title": "Attaching jsondata to the call of loading a jsonstore in Extjs via POST request"
+  },
+  {
+   "tags": [
+    "unix",
+    "filenames",
+    "swap"
+   ],
+   "score": 7,
+   "last_activity_date": 1589018701,
+   "creation_date": 1262297538,
+   "question_id": 1987303,
+   "title": "How to swap filenames in Unix?"
+  },
+  {
+   "tags": [
+    "automation",
+    "exec",
+    "tcl",
+    "interactive",
+    "expect"
+   ],
+   "score": 3,
+   "last_activity_date": 1262359693,
+   "creation_date": 1262297517,
+   "question_id": 1987302,
+   "title": "(Tcl/Expect) clear screen after exit"
+  },
+  {
+   "tags": [
+    "ruby-on-rails",
+    "ruby",
+    "ruby-mocha"
+   ],
+   "score": 0,
+   "last_activity_date": 1651232861,
+   "creation_date": 1262297421,
+   "question_id": 1987298,
+   "title": "Difference between RR mock.instance_of and Mocha any_instance"
+  },
+  {
+   "tags": [
+    "tfs",
+    "copy"
+   ],
+   "score": 5,
+   "last_activity_date": 1555918591,
+   "creation_date": 1262297355,
+   "question_id": 1987297,
+   "title": "tfs copy folders from one team project to another"
+  },
+  {
+   "tags": [
+    "c++",
+    "types",
+    "typeof",
+    "typeid"
+   ],
+   "score": 5,
+   "last_activity_date": 1262333402,
+   "creation_date": 1262297058,
+   "question_id": 1987286,
+   "title": "Get type of variable"
+  },
+  {
+   "tags": [
+    "c#",
+    ".net",
+    "c++",
+    "interop"
+   ],
+   "score": 6,
+   "last_activity_date": 1366628390,
+   "creation_date": 1262297012,
+   "question_id": 1987284,
+   "title": "Native C++ and C# interop"
+  },
+  {
+   "tags": [
+    "vb.net",
+    "arrays"
+   ],
+   "score": 6,
+   "last_activity_date": 1435411498,
+   "creation_date": 1262296892,
+   "question_id": 1987280,
+   "title": "An array of array of bytes in VB.NET"
+  },
+  {
+   "tags": [
+    "c#",
+    "asp.net-mvc",
+    "multithreading",
+    "queueuserworkitem"
+   ],
+   "score": 1,
+   "last_activity_date": 1262341017,
+   "creation_date": 1262296869,
+   "question_id": 1987278,
+   "title": "Am I using ThreadPool.QueueUserWorkItem properly?"
+  },
+  {
+   "tags": [
+    "php"
+   ],
+   "score": 0,
+   "last_activity_date": 1270100659,
+   "creation_date": 1262296819,
+   "question_id": 1987276,
+   "title": "Strategy to rename the require_once function?"
+  },
+  {
+   "tags": [
+    "c#",
+    ".net",
+    "com",
+    "nullable"
+   ],
+   "score": 10,
+   "last_activity_date": 1262298453,
+   "creation_date": 1262296518,
+   "question_id": 1987261,
+   "title": "C# - Good way to expose Nullable&lt;T&gt; to COM"
+  },
+  {
+   "tags": [
+    "jquery",
+    "dynamic",
+    "hash",
+    "focus"
+   ],
+   "score": 1,
+   "last_activity_date": 1262299113,
+   "creation_date": 1262296464,
+   "question_id": 1987253,
+   "title": "JQuery focus() on jQuery-applied anchors works in Chrome and IE, not Firefox"
+  },
+  {
+   "tags": [
+    "c#",
+    "destructor",
+    "idisposable",
+    "using"
+   ],
+   "score": 44,
+   "last_activity_date": 1561130510,
+   "creation_date": 1262296441,
+   "question_id": 1987251,
+   "title": "Manually destroy C# objects"
+  },
+  {
+   "tags": [
+    ".net",
+    "events",
+    "asynchronous",
+    "backgroundworker"
+   ],
+   "score": 2,
+   "last_activity_date": 1262296523,
+   "creation_date": 1262296355,
+   "question_id": 1987246,
+   "title": "How does the BackgroundWorker class fire its events on the UI thread?"
+  },
+  {
+   "tags": [
+    "c#",
+    "string",
+    "byte",
+    "unicode-string"
+   ],
+   "score": 2,
+   "last_activity_date": 1292682383,
+   "creation_date": 1262296262,
+   "question_id": 1987245,
+   "title": "Byte[] to String to Byte[] -- How to do so?"
+  },
+  {
+   "tags": [
+    "javascript",
+    "html",
+    "css",
+    "internet-explorer"
+   ],
+   "score": 0,
+   "last_activity_date": 1262320866,
+   "creation_date": 1262296231,
+   "question_id": 1987243,
+   "title": "Internet Explorer 7 freezing when W3C valid CSS is added"
+  },
+  {
+   "tags": [
+    "c#",
+    "windows-7",
+    "x86-64"
+   ],
+   "score": 4,
+   "last_activity_date": 1469656601,
+   "creation_date": 1262295877,
+   "question_id": 1987232,
+   "title": "Unauthorized Access Exception in Windows 7"
+  },
+  {
+   "tags": [
+    "objective-c",
+    "cocoa-touch",
+    "function",
+    "alert"
+   ],
+   "score": 1,
+   "last_activity_date": 1293863311,
+   "creation_date": 1262295867,
+   "question_id": 1987231,
+   "title": "Objective-C Alert .. not working?"
+  },
+  {
+   "tags": [
+    "opengl",
+    "x11",
+    "render-to-texture",
+    "glx"
+   ],
+   "score": 1,
+   "last_activity_date": 1262296682,
+   "creation_date": 1262295802,
+   "question_id": 1987230,
+   "title": "Rendering OpenGL FBO Texture to GLXPixmap"
+  },
+  {
+   "tags": [
+    "haskell",
+    "sdl",
+    "mpeg"
+   ],
+   "score": 2,
+   "last_activity_date": 1262393631,
+   "creation_date": 1262295520,
+   "question_id": 1987210,
+   "title": "trying to install cabal package sdl-mpeg can&#39;t find include file smpeg.h"
+  },
+  {
+   "tags": [
+    "java",
+    "byte"
+   ],
+   "score": 6,
+   "last_activity_date": 1496819119,
+   "creation_date": 1262295425,
+   "question_id": 1987202,
+   "title": "java byte data type"
+  },
+  {
+   "tags": [
+    "ruby-on-rails",
+    "activemerchant"
+   ],
+   "score": 1,
+   "last_activity_date": 1369154464,
+   "creation_date": 1262295396,
+   "question_id": 1987200,
+   "title": "Adding credit card errors to `errors` when using activemerchant"
+  },
+  {
+   "tags": [
+    "c#",
+    "winforms",
+    "datagridview"
+   ],
+   "score": 8,
+   "last_activity_date": 1631049662,
+   "creation_date": 1262295286,
+   "question_id": 1987193,
+   "title": "DataGridView: How to select an entire Column and deselect everything else?"
+  },
+  {
+   "tags": [
+    "sql-server"
+   ],
+   "score": 61,
+   "last_activity_date": 1664048273,
+   "creation_date": 1262295277,
+   "question_id": 1987190,
+   "title": "Scripting SQL Server permissions"
+  },
+  {
+   "tags": [
+    "algorithm",
+    "language-agnostic",
+    "random",
+    "graph"
+   ],
+   "score": 11,
+   "last_activity_date": 1262300564,
+   "creation_date": 1262295151,
+   "question_id": 1987183,
+   "title": "Randomized algorithm for finding hamiltonian path in a directed graph"
+  },
+  {
+   "tags": [
+    "java"
+   ],
+   "score": 0,
+   "last_activity_date": 1262295671,
+   "creation_date": 1262295118,
+   "question_id": 1987182,
+   "title": "Array Instantiation"
+  },
+  {
+   "tags": [
+    "iphone",
+    "objective-c",
+    "caching",
+    "uiwebview"
+   ],
+   "score": 0,
+   "last_activity_date": 1262298692,
+   "creation_date": 1262295044,
+   "question_id": 1987174,
+   "title": "Is it possible to cache web pages with a UIWebView?"
+  },
+  {
+   "tags": [
+    "visual-studio-2008",
+    "debugging",
+    "exception",
+    "visual-c++"
+   ],
+   "score": 0,
+   "last_activity_date": 1262314002,
+   "creation_date": 1262295033,
+   "question_id": 1987171,
+   "title": "VC9 display details about the exception that just occured"
+  },
+  {
+   "tags": [
+    "c#",
+    "facebook"
+   ],
+   "score": 1,
+   "last_activity_date": 1262296488,
+   "creation_date": 1262294981,
+   "question_id": 1987170,
+   "title": "vs2008 c#: add events to eventlist control for facebook winform application"
+  },
+  {
+   "tags": [
+    "database"
+   ],
+   "score": 2,
+   "last_activity_date": 1262296487,
+   "creation_date": 1262294943,
+   "question_id": 1987169,
+   "title": "simple database engine for data manipulation"
+  },
+  {
+   "tags": [
+    "javascript",
+    "jquery"
+   ],
+   "score": 2,
+   "last_activity_date": 1434099390,
+   "creation_date": 1262294923,
+   "question_id": 1987167,
+   "title": "Arrow keys keyboard navigation with Jquery"
+  },
+  {
+   "tags": [
+    "objective-c",
+    "function",
+    "parameters"
+   ],
+   "score": 0,
+   "last_activity_date": 1262295987,
+   "creation_date": 1262294918,
+   "question_id": 1987166,
+   "title": "Obj-C Function Parameters"
+  },
+  {
+   "tags": [
+    "iphone",
+    "objective-c",
+    "cocoa-touch",
+    "nsmutabledictionary"
+   ],
+   "score": 19,
+   "last_activity_date": 1413983968,
+   "creation_date": 1262294885,
+   "question_id": 1987165,
+   "title": "How to clear a dictionary?"
+  },
+  {
+   "tags": [
+    "java",
+    "flash",
+    "actionscript-3",
+    "binary"
+   ],
+   "score": 2,
+   "last_activity_date": 1262313879,
+   "creation_date": 1262294757,
+   "question_id": 1987163,
+   "title": "Binary search, from java to Actionscript"
+  },
+  {
+   "tags": [
+    "shell",
+    "argument-passing"
+   ],
+   "score": 29,
+   "last_activity_date": 1409331244,
+   "creation_date": 1262294721,
+   "question_id": 1987162,
+   "title": "pass arguments between shell scripts but retain quotes"
+  },
+  {
+   "tags": [
+    ".net",
+    "wcf",
+    "silverlight"
+   ],
+   "score": 2,
+   "last_activity_date": 1317137803,
+   "creation_date": 1262294626,
+   "question_id": 1987155,
+   "title": "WCF assembly causing circular dependencies"
+  },
+  {
+   "tags": [
+    "database",
+    "delphi",
+    "file-io"
+   ],
+   "score": 0,
+   "last_activity_date": 1262355142,
+   "creation_date": 1262294561,
+   "question_id": 1987153,
+   "title": "Need file signatures for different database types"
+  },
+  {
+   "tags": [
+    "sql-server-2005",
+    "sql-server-2008"
+   ],
+   "score": 5,
+   "last_activity_date": 1262309934,
+   "creation_date": 1262294547,
+   "question_id": 1987152,
+   "title": "SQL Snapshot Isolation limits"
+  },
+  {
+   "tags": [
+    "algorithm"
+   ],
+   "score": 5,
+   "last_activity_date": 1262382303,
+   "creation_date": 1262294507,
+   "question_id": 1987149,
+   "title": "how to Simulate semaphores with message passing...?"
+  },
+  {
+   "tags": [
+    "wcf",
+    "silverlight",
+    "silverlight-3.0",
+    ".net-4.0",
+    "pollingduplexhttpbinding"
+   ],
+   "score": 1,
+   "last_activity_date": 1319797202,
+   "creation_date": 1262294431,
+   "question_id": 1987147,
+   "title": "Receiving NotFound CommunicationException in Silverlight 3 WCF client"
+  },
+  {
+   "tags": [
+    "iphone",
+    "uinavigationcontroller"
+   ],
+   "score": 0,
+   "last_activity_date": 1273184829,
+   "creation_date": 1262294178,
+   "question_id": 1987142,
+   "title": "Help me to complete my UITableView to Navigation Controller [iPhone SDK]"
+  },
+  {
+   "tags": [
+    "c#",
+    "generics",
+    "oop"
+   ],
+   "score": 2,
+   "last_activity_date": 1262297745,
+   "creation_date": 1262294088,
+   "question_id": 1987136,
+   "title": "Should overloaded methods with value types be consolidated into a generic method?"
+  },
+  {
+   "tags": [
+    "ldap",
+    "authlogic"
+   ],
+   "score": 3,
+   "last_activity_date": 1314887882,
+   "creation_date": 1262294071,
+   "question_id": 1987135,
+   "title": "How can I make password optional when using authlogic and LDAP authentication?"
+  },
+  {
+   "tags": [
+    "asp.net",
+    "html",
+    "dom"
+   ],
+   "score": 3,
+   "last_activity_date": 1562097480,
+   "creation_date": 1262293799,
+   "question_id": 1987125,
+   "title": "How to refresh a web page automatically every specified period of time"
+  },
+  {
+   "tags": [
+    "javascript"
+   ],
+   "score": 0,
+   "last_activity_date": 1387378783,
+   "creation_date": 1262293762,
+   "question_id": 1987123,
+   "title": "declaration order and assignment"
+  },
+  {
+   "tags": [
+    "python",
+    "windows",
+    "size",
+    "directory"
+   ],
+   "score": 6,
+   "last_activity_date": 1296652518,
+   "creation_date": 1262293729,
+   "question_id": 1987119,
+   "title": "fast folder size calculation in Python on Windows"
+  },
+  {
+   "tags": [
+    "javascript",
+    "asp.net",
+    "postback"
+   ],
+   "score": 0,
+   "last_activity_date": 1336044607,
+   "creation_date": 1262293425,
+   "question_id": 1987111,
+   "title": "Client side javaScript to toggle dropdownlists effects reversed on the 2nd postback"
+  },
+  {
+   "tags": [
+    "vb.net",
+    "byte"
+   ],
+   "score": 2,
+   "last_activity_date": 1262297499,
+   "creation_date": 1262293284,
+   "question_id": 1987106,
+   "title": "VB.NET and bytes"
+  },
+  {
+   "tags": [
+    "linux",
+    "bash",
+    "shell",
+    "io-redirection"
+   ],
+   "score": 37,
+   "last_activity_date": 1576787902,
+   "creation_date": 1262293269,
+   "question_id": 1987105,
+   "title": "Redirect standard input dynamically in a bash script"
+  }
+ ],
+ "has_more": true,
+ "quota_max": 300,
+ "quota_remaining": 296
+}

@@ -78,3 +78,17 @@ transformer = 0.45   # 0.48998 - 0.03 = 0.45998
 # need a rerun: a larger tolerance would let real regressions of that size through. A negative
 # value forces the Candidate to beat the Production release.
 tolerance = 0.01
+
+[collection]
+# `so-tagger collect` grows the raw dataset with StackOverflow Questions from the StackExchange
+# API, walking back in time from the oldest Question already in the dataset (docs/adr/0006,
+# docs/operations.md).
+default_questions = 1000        # Questions collected when the run does not say how many
+# The caps keep the Transformer tagger's training within GitHub's 6-hour job limit: it takes
+# about 34 ms per training Title and epoch on a hosted runner, for up to 10 epochs, so 40,000
+# Questions (70 % of them in the training split) take about 40,000 x 0.7 x 0.034 x 10 = 2.6 h,
+# leaving room for the Score cut-off tuning, the evaluation and slower runners. Going further
+# needs a new decision: fewer epochs, sampling or a GPU.
+max_questions_per_run = 5000    # a run asking for more is refused
+max_dataset_questions = 40000   # a run that would take the dataset above this is refused
+min_score = 1                   # Questions scoring below this are not collected

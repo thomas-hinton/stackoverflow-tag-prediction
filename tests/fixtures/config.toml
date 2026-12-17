@@ -38,3 +38,9 @@ transformer = 0.20
 
 [comparison]
 tolerance = 0.01
+
+[collection]
+default_questions = 50
+max_questions_per_run = 200
+max_dataset_questions = 1000
+min_score = 1
