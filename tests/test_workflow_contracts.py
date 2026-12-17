@@ -5,6 +5,7 @@ entry point, its two reusable building blocks (train and publish) and the CD wor
 change on either side of a `workflow_call` cannot silently break a training run or a Release.
 """
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = ROOT / ".github" / "workflows"
+OPERATIONS = ROOT / "docs" / "operations.md"
 
 CT = "ct.yml"
 TRAIN = "ct-train.yml"
@@ -174,3 +176,37 @@ def test_publish_is_granted_what_it_declares() -> None:
     _, job = job_calling(load(CT), PUBLISH)
 
     assert job["permissions"] == load(PUBLISH)["permissions"]
+
+
+DEPLOY = "deploy-render.yml"
+
+
+def test_the_render_deployment_takes_a_release_tag_when_called_or_launched_by_hand() -> None:
+    triggers = load(DEPLOY)["on"]
+
+    assert set(triggers) == {"workflow_call", "workflow_dispatch"}
+    for trigger in ("workflow_call", "workflow_dispatch"):
+        inputs = {
+            name: {key: value for key, value in spec.items() if key != "description"}
+            for name, spec in triggers[trigger]["inputs"].items()
+        }
+        assert inputs == {"release_tag": {"required": True, "type": "string"}}
+
+
+def section(markdown: str, heading: str) -> str:
+    """The text of a `## heading` section, up to the next section of the same level."""
+    return markdown.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_the_render_deployment_reads_the_deploy_hook_secrets_documented_for_render() -> None:
+    workflow = load(DEPLOY)
+    text = (WORKFLOWS / DEPLOY).read_text(encoding="utf-8")
+    render = section(OPERATIONS.read_text(encoding="utf-8"), "Deploying on Render")
+    hooks = {"RENDER_API_DEPLOY_HOOK", "RENDER_DEMO_DEPLOY_HOOK"}
+
+    assert set(re.findall(r"secrets\.(\w+)", text)) == hooks
+    assert set(workflow["on"]["workflow_call"]["secrets"]) == hooks
+    for secret in hooks:
+        assert f"`{secret}`" in render, f"{secret} is not documented in the Render section"
+        assert f"gh secret set {secret}" in render
+    assert "Manual Deploy" not in render
