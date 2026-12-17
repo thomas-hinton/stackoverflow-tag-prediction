@@ -128,6 +128,14 @@ def collect(
     )
 
 
+def grow_to(raw: Path, questions: int) -> None:
+    """Append filler Questions to the 73 of the fixture dataset, up to ``questions``."""
+    with raw.open("a", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        for n in range(questions - 73):
+            writer.writerow((900_000 + n, "python", "16", 0, f"Filler Title {n}"))
+
+
 def read_rows(path: Path) -> list[dict[str, str]]:
     with path.open(encoding="utf-8", newline="") as file:
         return list(csv.DictReader(file))
@@ -262,10 +270,7 @@ def test_a_run_that_would_exceed_the_total_cap_is_refused_before_any_request(
 ) -> None:
     # Grow the fixture dataset from 73 to 900 Questions: 200 more would exceed the total cap of
     # 1000 Questions of the fixture configuration.
-    with raw.open("a", encoding="utf-8", newline="") as file:
-        writer = csv.writer(file, lineterminator="\n")
-        for n in range(900 - 73):
-            writer.writerow((900_000 + n, "python", "16", 0, f"Filler Title {n}"))
+    grow_to(raw, 900)
     before = raw.read_bytes()
 
     result = collect(stackexchange, raw, fixture_config, "--count", "200")
@@ -275,6 +280,58 @@ def test_a_run_that_would_exceed_the_total_cap_is_refused_before_any_request(
     assert "The cap is reached: going further needs a new decision" in result.output
     assert stackexchange.requests == []
     assert raw.read_bytes() == before
+
+
+def test_check_only_accepts_a_run_within_both_caps_without_any_request(
+    fixture_config: Path, raw: Path, stackexchange: FakeStackExchange
+) -> None:
+    before = raw.read_bytes()
+
+    result = collect(stackexchange, raw, fixture_config, "--count", "200", "--check-only")
+
+    assert result.exit_code == 0, result.output
+    # The fixture dataset holds 73 Questions; the fixture configuration caps a run at 200 and
+    # the dataset at 1000.
+    assert result.stdout == (
+        "Collecting 200 Questions is within the caps: the dataset would grow from 73 to at most "
+        "273 Questions.\n"
+    )
+    assert stackexchange.requests == []
+    assert raw.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("dataset_questions", "count", "message"),
+    [
+        (73, "201", "above the per-run cap of 200"),
+        (900, "200", "above the cap of 1000 Questions"),
+    ],
+)
+def test_check_only_refuses_a_run_above_either_cap(
+    fixture_config: Path,
+    raw: Path,
+    stackexchange: FakeStackExchange,
+    dataset_questions: int,
+    count: str,
+    message: str,
+) -> None:
+    grow_to(raw, dataset_questions)
+
+    result = collect(stackexchange, raw, fixture_config, "--count", count, "--check-only")
+
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    assert message in result.stderr
+    assert stackexchange.requests == []
+
+
+def test_check_only_uses_the_default_number_of_questions_from_the_configuration(
+    fixture_config: Path, raw: Path, stackexchange: FakeStackExchange
+) -> None:
+    result = collect(stackexchange, raw, fixture_config, "--check-only")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith("Collecting 50 Questions is within the caps")
 
 
 def test_a_backoff_from_the_api_is_honoured_before_the_next_request(

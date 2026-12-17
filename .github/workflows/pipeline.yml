@@ -1,0 +1,303 @@
+name: Pipeline
+
+# The automated pipeline, launched by hand: from a number of Questions to collect to a verdict on
+# the Candidate (docs/operations.md, "Automated pipeline"). It grows the dataset with Questions
+# from the StackExchange API, trains the Candidate on it through the CT train block, and compares
+# it with the Production release (the latest published Release).
+#
+#   collect ── train (ct-train.yml) ── compare ── summary
+#
+# Only the dry run exists for now: nothing is committed, pushed, released or deployed. The grown
+# data, the regenerated documentation, both Taggers, their metrics and the comparison are left in
+# the run's artifacts, and the run summary gives the verdicts.
+on:
+  workflow_dispatch:
+    inputs:
+      n_questions:
+        description: "Questions to collect; empty takes default_questions from config.toml (1,000)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Stop at the verdict: no pull request, Release or deployment (only true is supported for now)"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# A pipeline run and a CT run never overlap, so that two runs cannot compute the same version or
+# collect the same window: a new run waits for the current one, never cancels it. The train block
+# runs inside this group and declares none of its own.
+concurrency:
+  group: ct
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      release_tag: ${{ steps.version.outputs.release_tag }}
+      production_tag: ${{ steps.version.outputs.production_tag }}
+      data_artifact: ${{ steps.version.outputs.data_artifact }}
+      raw_questions: ${{ steps.grown.outputs.raw_questions }}
+      report: ${{ steps.collect.outputs.report }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      N_QUESTIONS: ${{ inputs.n_questions }}
+    steps:
+      - name: Validate the inputs
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" != "true" ]; then
+            echo "::error::Only dry_run: true is supported for now: the pipeline cannot open a pull request, release or deploy yet."
+            exit 1
+          fi
+          if [ -n "$N_QUESTIONS" ] && ! [[ "$N_QUESTIONS" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::n_questions '$N_QUESTIONS' is not a positive whole number of Questions."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # Both caps of [collection] in config.toml, before any request or computation.
+      - name: Check the caps
+        run: |
+          count=()
+          if [ -n "$N_QUESTIONS" ]; then count=(--count "$N_QUESTIONS"); fi
+          uv run so-tagger collect --check-only "${count[@]}"
+
+      # The Production release is the latest published Release: the Candidate is compared with
+      # it, and the next version is its MINOR bump.
+      - name: Compute the next version
+        id: version
+        run: |
+          production=$(gh release list --exclude-drafts --exclude-pre-releases \
+            --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [ -z "$production" ]; then
+            echo "::error::No published Release to compare the Candidate with: publish a first Release through CT."
+            exit 1
+          fi
+          release_tag="v$(uv run so-tagger next-version "$production")"
+          echo "Production release $production: the Candidate is $release_tag."
+          {
+            echo "production_tag=$production"
+            echo "release_tag=$release_tag"
+            echo "data_artifact=pipeline-data-$release_tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Collect Questions
+        id: collect
+        env:
+          STACKEXCHANGE_KEY: ${{ secrets.STACKEXCHANGE_KEY }}
+        run: |
+          set -o pipefail
+          count=()
+          if [ -n "$N_QUESTIONS" ]; then count=(--count "$N_QUESTIONS"); fi
+          uv run so-tagger collect "${count[@]}" | tee "$RUNNER_TEMP/collect.txt"
+          {
+            echo "report<<COLLECT_REPORT"
+            grep -v '^Raw dataset updated' "$RUNNER_TEMP/collect.txt"
+            echo "COLLECT_REPORT"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Prepare and split the grown dataset
+        id: grown
+        run: |
+          uv run so-tagger prepare
+          uv run so-tagger split
+          raw_questions=$(uv run python -c "from pathlib import Path; from so_tagger.dataset import read_raw_questions; print(len(read_raw_questions(Path('data/stackoverflow_posts.csv'))))")
+          echo "raw_questions=$raw_questions" >> "$GITHUB_OUTPUT"
+
+      # The artifact's root is data/: the train block downloads it over its checkout's data/.
+      - name: Upload the grown data
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.version.outputs.data_artifact }}
+          path: |
+            data/stackoverflow_posts.csv
+            data/prepared/
+            data/splits/
+          if-no-files-found: error
+
+  # Trains, evaluates, packages and gates both Taggers of the Candidate on the grown data.
+  train:
+    name: train
+    needs: collect
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ct-train.yml
+    with:
+      release_tag: ${{ needs.collect.outputs.release_tag }}
+      data_artifact: ${{ needs.collect.outputs.data_artifact }}
+
+  # Runs even when a Tagger failed its gate, so that every verdict is known.
+  compare:
+    name: compare
+    needs: [collect, train]
+    if: ${{ !cancelled() && needs.collect.result == 'success' && needs.train.outputs.prepared == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      verdict: ${{ steps.compare.outcome }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.collect.outputs.release_tag }}
+      PRODUCTION_TAG: ${{ needs.collect.outputs.production_tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download the grown data
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.collect.outputs.data_artifact }}
+          path: data
+
+      - name: Download the Candidate
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "*-tagger-${{ needs.collect.outputs.release_tag }}"
+          merge-multiple: true
+
+      # Loading the Transformer tagger needs the `transformer` extra; drawing the report's charts
+      # needs the `docs` group.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-suffix: transformer
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra transformer --group docs
+
+      - name: Extract both Releases' Taggers
+        run: |
+          for kind in linear transformer; do
+            if [ ! -s "dist/$kind-tagger.tar.gz" ]; then
+              echo "::error::The Candidate has no $kind Tagger: its training failed, see the train block."
+              exit 1
+            fi
+            mkdir -p "candidate/$kind" "production/$kind"
+            tar -xzf "dist/$kind-tagger.tar.gz" -C "candidate/$kind"
+            gh release download "$PRODUCTION_TAG" --pattern "$kind-tagger.tar.gz" --dir "$RUNNER_TEMP/production"
+            tar -xzf "$RUNNER_TEMP/production/$kind-tagger.tar.gz" -C "production/$kind"
+          done
+
+      # A regression fails the job only once the documentation and the comparison are uploaded.
+      - name: Compare the Candidate with the Production release
+        id: compare
+        continue-on-error: true
+        run: |
+          uv run so-tagger compare --production-dir production --candidate-dir candidate \
+            --output comparison/comparison.json --table comparison/comparison.md
+
+      - name: Regenerate the documentation blocks
+        env:
+          RAW_QUESTIONS: ${{ needs.collect.outputs.raw_questions }}
+        run: |
+          uv run so-tagger docs --release-tag "$RELEASE_TAG" \
+            --metrics dist/linear-metrics.json --metrics dist/transformer-metrics.json \
+            --raw-questions "$RAW_QUESTIONS"
+          git diff --stat
+
+      - name: Upload the comparison
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-comparison-${{ needs.collect.outputs.release_tag }}
+          path: comparison/
+          if-no-files-found: warn
+
+      - name: Upload the regenerated documentation
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-docs-${{ needs.collect.outputs.release_tag }}
+          path: |
+            README.md
+            docs/report.md
+            docs/operations.md
+            docs/images/report/
+          if-no-files-found: error
+
+      - name: Fail if the Candidate regresses
+        if: ${{ steps.compare.outcome != 'success' }}
+        run: |
+          echo "::error::The Candidate is worse than the Production release $PRODUCTION_TAG: see the comparison in the run summary."
+          exit 1
+
+  summary:
+    name: summary
+    needs: [collect, train, compare]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download the comparison
+        if: ${{ needs.collect.outputs.release_tag != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: pipeline-comparison-${{ needs.collect.outputs.release_tag }}
+          path: comparison
+
+      - name: Summary
+        env:
+          RELEASE_TAG: ${{ needs.collect.outputs.release_tag }}
+          PRODUCTION_TAG: ${{ needs.collect.outputs.production_tag }}
+          COLLECTED: ${{ needs.collect.result }}
+          REPORT: ${{ needs.collect.outputs.report }}
+          PREPARED: ${{ needs.train.outputs.prepared }}
+          LINEAR_GATE: ${{ needs.train.outputs.linear_gate }}
+          TRANSFORMER_GATE: ${{ needs.train.outputs.transformer_gate }}
+          VERDICT: ${{ needs.compare.outputs.verdict }}
+        run: |
+          {
+            echo "# Pipeline ${RELEASE_TAG:-(no version computed)}"
+            echo
+            if [ "$COLLECTED" != "success" ]; then
+              echo "**The collect job failed** (inputs, caps, version or collection): no Tagger was trained. See its log."
+              echo
+              echo "Dry run: nothing published."
+              exit 0
+            fi
+            echo "Candidate $RELEASE_TAG, compared with the Production release $PRODUCTION_TAG."
+            echo
+            echo "## Collection"
+            echo
+            while IFS= read -r line; do echo "- $line"; done <<< "$REPORT"
+            echo
+            echo "## Quality gate"
+            echo
+            if [ "$PREPARED" != "success" ]; then
+              echo "**The train block's prepare job failed**: no Tagger was trained."
+            else
+              echo "| Tagger | Quality gate |"
+              echo "| --- | --- |"
+              echo "| Linear tagger | ${LINEAR_GATE:-not-run} |"
+              echo "| Transformer tagger | ${TRANSFORMER_GATE:-not-run} |"
+            fi
+            echo
+            if [ -s comparison/comparison.md ]; then
+              cat comparison/comparison.md
+            else
+              echo "## Comparison"
+              echo
+              echo "Not reached: see the failed job."
+            fi
+            echo
+            echo "**Dry run: nothing published.** No pull request, tag, Release or deployment. The grown data, the regenerated documentation, both Taggers, their metrics and the comparison are in the run's artifacts."
+          } >> "$GITHUB_STEP_SUMMARY"

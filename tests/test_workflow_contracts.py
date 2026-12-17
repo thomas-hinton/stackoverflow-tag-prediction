@@ -261,3 +261,105 @@ def test_the_render_deployment_reads_the_deploy_hook_secrets_documented_for_rend
         assert f"`{secret}`" in render, f"{secret} is not documented in the Render section"
         assert f"gh secret set {secret}" in render
     assert "Manual Deploy" not in render
+
+
+PIPELINE = "pipeline.yml"
+
+
+def step_runs(workflow: Workflow) -> list[str]:
+    """The shell of every step of every job of a workflow, in file order."""
+    return [
+        step.get("run", "") for job in workflow["jobs"].values() for step in job.get("steps", [])
+    ]
+
+
+def test_the_pipeline_is_launched_by_hand_with_a_number_of_questions_and_a_dry_run() -> None:
+    triggers = load(PIPELINE)["on"]
+
+    assert set(triggers) == {"workflow_dispatch"}
+    inputs = {
+        name: {key: value for key, value in spec.items() if key != "description"}
+        for name, spec in triggers["workflow_dispatch"]["inputs"].items()
+    }
+    # An empty n_questions leaves `collect` to take `default_questions` from config.toml.
+    assert inputs == {
+        "n_questions": {"required": False, "type": "string", "default": ""},
+        "dry_run": {"required": False, "type": "boolean", "default": True},
+    }
+
+
+def test_the_pipeline_holds_the_ct_concurrency_group_without_cancellation() -> None:
+    assert load(PIPELINE)["concurrency"] == {"group": "ct", "cancel-in-progress": False}
+
+
+def test_the_pipeline_checks_inputs_and_caps_before_computing_the_version_and_collecting() -> None:
+    shell = "\n".join(step_runs(load(PIPELINE)))
+    order = [
+        '"$DRY_RUN" != "true"',
+        "so-tagger collect --check-only",
+        "so-tagger next-version",
+        'so-tagger collect "',
+        "so-tagger prepare",
+        "so-tagger split",
+    ]
+
+    positions = [shell.index(command) for command in order]
+    assert positions == sorted(positions)
+
+
+def test_the_pipeline_trains_the_candidate_through_the_train_block_on_the_grown_data() -> None:
+    pipeline = load(PIPELINE)
+    _, train = job_calling(pipeline, TRAIN)
+    declared = load(TRAIN)["on"]["workflow_call"]["inputs"]
+
+    assert set(train["with"]) <= set(declared)
+    assert {name for name, spec in declared.items() if spec.get("required")} <= set(train["with"])
+    assert train["with"]["release_tag"].startswith("${{ needs.")
+    assert train["with"]["data_artifact"].startswith("${{ needs.")
+
+
+def test_the_train_block_takes_the_data_to_train_on_as_an_optional_artifact() -> None:
+    inputs = load(TRAIN)["on"]["workflow_call"]["inputs"]
+
+    assert inputs["data_artifact"] == {
+        "description": inputs["data_artifact"]["description"],
+        "required": False,
+        "type": "string",
+        "default": "",
+    }
+
+
+def test_the_pipeline_compares_the_candidate_with_the_production_release() -> None:
+    pipeline = load(PIPELINE)
+    train_id, _ = job_calling(pipeline, TRAIN)
+    compare = next(
+        job
+        for job in pipeline["jobs"].values()
+        if any("so-tagger compare" in step.get("run", "") for step in job.get("steps", []))
+    )
+
+    assert train_id in compare["needs"]
+    runs = "".join(step.get("run", "") for step in compare["steps"])
+    assert "gh release download" in runs
+    assert "so-tagger docs" in runs
+
+
+def test_the_pipeline_reads_only_the_stackexchange_key_documented_in_the_operations_guide() -> None:
+    text = (WORKFLOWS / PIPELINE).read_text(encoding="utf-8")
+    collecting = section(OPERATIONS.read_text(encoding="utf-8"), "Collecting Questions")
+
+    assert set(re.findall(r"secrets\.(\w+)", text)) == {"STACKEXCHANGE_KEY"}
+    assert "gh secret set STACKEXCHANGE_KEY" in collecting
+
+
+def test_a_dry_run_publishes_nothing() -> None:
+    # Only dry runs exist for now: no push, pull request, tag, Release or deployment.
+    pipeline = load(PIPELINE)
+    text = (WORKFLOWS / PIPELINE).read_text(encoding="utf-8")
+
+    assert set(calls(pipeline)) == {TRAIN}
+    assert pipeline["permissions"] == {"contents": "read"}
+    for job in pipeline["jobs"].values():
+        assert set(job.get("permissions", {}).values()) <= {"read"}
+    for command in ("git push", "gh pr ", "gh release create", "git tag", "PIPELINE_TOKEN"):
+        assert command not in text

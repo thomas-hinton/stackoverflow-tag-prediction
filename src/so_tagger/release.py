@@ -58,6 +58,19 @@ def check_release_tag(release_tag: str) -> str:
     return release_tag
 
 
+def next_minor_version(latest_release_tag: str | None) -> str:
+    """The version after ``latest_release_tag``, MINOR bumped, without the ``v``.
+
+    Without a previous Release, the first version is 0.1.0.
+    """
+    if latest_release_tag is None:
+        return "0.1.0"
+    match = RELEASE_TAG_PATTERN.fullmatch(check_release_tag(latest_release_tag))
+    assert match is not None
+    major, minor = int(match[1]), int(match[2])
+    return f"{major}.{minor + 1}.0"
+
+
 def package_tagger(
     tagger_dir: Path,
     release_tag: str,

@@ -55,6 +55,7 @@ from so_tagger.release import (
     RELEASE_NOTES_TEMPLATE,
     ReleaseError,
     check_release_tag,
+    next_minor_version,
     package_tagger,
     release_notes,
 )
@@ -197,6 +198,13 @@ def collect(
     api_url: Annotated[
         str, typer.Option(envvar="STACKEXCHANGE_API_URL", help="StackExchange API base URL.")
     ] = API_URL,
+    check_only: Annotated[
+        bool,
+        typer.Option(
+            "--check-only",
+            help="Only check the caps against the raw dataset, without any request, and exit.",
+        ),
+    ] = False,
 ) -> None:
     """Grow the raw dataset with StackOverflow Questions from the StackExchange API.
 
@@ -205,7 +213,8 @@ def collect(
     skipping post ids the dataset already holds. Runs above the per-run cap, or that would take
     the dataset above the total cap, are refused before any request. Sends the key in the
     STACKEXCHANGE_KEY environment variable when it is set. Collecting fewer Questions than asked
-    is a warning; collecting none fails and leaves the dataset untouched.
+    is a warning; collecting none fails and leaves the dataset untouched. With --check-only,
+    only the caps are checked, so that a workflow can refuse a run before anything else.
     """
     with _user_errors():
         settings = load_config(config).collection
@@ -214,6 +223,13 @@ def collect(
             raise DatasetError(f"Raw dataset not found: {raw}")
         questions = read_raw_questions(raw)
         check_caps(requested, len(questions), settings)
+    if check_only:
+        typer.echo(
+            f"Collecting {requested} Questions is within the caps: the dataset would grow from "
+            f"{len(questions)} to at most {len(questions) + requested} Questions."
+        )
+        return
+    with _user_errors():
         key = os.environ.get(STACKEXCHANGE_KEY_ENV) or None
         if key is None:
             typer.echo(
@@ -540,6 +556,26 @@ def package(
     typer.echo(f"Packaged the {tagger} Tagger as version {release_tag}: {assets.archive}")
     if assets.metrics is not None:
         typer.echo(f"Metrics file copied to {assets.metrics}")
+
+
+@app.command("next-version")
+def next_version_command(
+    latest_release: Annotated[
+        str | None,
+        typer.Argument(
+            help="Tag of the latest Release: vMAJOR.MINOR.PATCH. Leave it out when there is none."
+        ),
+    ] = None,
+) -> None:
+    """Print the version the pipeline releases next: a MINOR bump of the latest Release.
+
+    Prints MAJOR.MINOR.PATCH without the `v`, as the CT workflow's `version` input takes it:
+    v1.2.0 gives 1.3.0, and no previous Release gives 0.1.0. PATCH and MAJOR bumps stay manual,
+    through CT.
+    """
+    with _user_errors():
+        version = next_minor_version(latest_release)
+    typer.echo(version)
 
 
 @app.command("release-notes")

@@ -457,6 +457,7 @@ the dataset says where the window starts: run it again and it carries on further
 ```bash
 uv run so-tagger collect                    # default_questions (1,000) more Questions
 uv run so-tagger collect --count 300        # a given number
+uv run so-tagger collect --check-only       # only check the caps, without any request
 uv run so-tagger prepare && uv run so-tagger split
 git diff --stat data/                       # the appended rows and the new split
 ```
@@ -606,7 +607,11 @@ succeeded, and the image is built only from a published Release.*
    or a Release:
    - **prepare** checks that the tag and Release are not taken, then regenerates the split from
      the committed raw dataset and `config.toml` with `prepare` and `split`: the run fails if
-     `data/splits/` differs from the committed files.
+     `data/splits/` differs from the committed files. Given a `data_artifact` (an artifact of the
+     caller's run holding a `data/` directory), the block trains on that raw dataset and split
+     instead of the committed ones, and the run fails if that raw dataset does not regenerate
+     that split: this is how the [pipeline's dry run](#automated-pipeline) trains on data it
+     never commits.
    - **train-linear** and **train-transformer** run in parallel on the commit **prepare**
      resolved. Each one trains its Tagger, evaluates it on the test split, packages the Release
      assets and runs the quality gate: `so-tagger gate` compares the test micro-F1 with the floor
@@ -776,3 +781,67 @@ uv run so-tagger gate                     # checks metrics/linear-test.json; exi
 uv run so-tagger gate --tagger transformer
 uv run so-tagger release-notes --metrics metrics/linear-test.json --metrics metrics/transformer-test.json
 ```
+
+## Automated pipeline
+
+The [pipeline workflow](../.github/workflows/pipeline.yml) grows the dataset and trains a
+Candidate on it in one run, then compares the Candidate with the Production release (the latest
+published Release). Only its **dry run** exists for now: it stops at the verdict, and nothing is
+committed, pushed, released or deployed. Launch it from **Actions → Pipeline → Run workflow**,
+or:
+
+```bash
+gh workflow run pipeline.yml                          # default_questions (1,000) Questions
+gh workflow run pipeline.yml -f n_questions=200       # a given number
+gh run watch
+```
+
+| Input | Meaning |
+| --- | --- |
+| `n_questions` | Questions to collect. Empty (the default) takes `default_questions` from `[collection]` in `config.toml`. A run above `max_questions_per_run`, or one that would take the dataset above `max_dataset_questions`, is refused before anything else. |
+| `dry_run` | Default `true`, and the only value supported for now: `false` fails at once, until the real run (pull request, Release, deployment) lands. |
+
+The only secret it reads is the optional [`STACKEXCHANGE_KEY`](#the-stackexchange-key). It
+holds the `ct` concurrency group, like CT, without cancelling a run in progress: a pipeline run
+and a CT run never execute at the same time, and a new run waits for the current one.
+
+```mermaid
+flowchart LR
+    dispatch(["workflow_dispatch<br/>n_questions, dry_run"]) --> collect["collect<br/>inputs, caps, next version,<br/>collect, prepare, split"]
+    collect --> train["train block (ct-train.yml)<br/>on the grown data:<br/>train, evaluate, package, gate"]
+    train --> compare["compare<br/>Candidate vs Production release,<br/>documentation blocks"]
+    compare --> summary["summary<br/>dry run: nothing published"]
+    collect -.-> data[("pipeline-data-vX.Y.Z")]
+    data -.-> train
+    data -.-> compare
+    train -.-> taggers[("&lt;kind&gt;-tagger-vX.Y.Z")]
+    taggers -.-> compare
+    compare -.-> comparison[("pipeline-comparison-vX.Y.Z")]
+    compare -.-> docs[("pipeline-docs-vX.Y.Z")]
+    comparison -.-> summary
+```
+
+*Each job hands the next one its data through the run's artifacts; nothing leaves the run.*
+
+1. **collect** refuses `dry_run: false` and a malformed `n_questions`, then checks both caps
+   with `so-tagger collect --check-only`. It computes the version from the Production release
+   with `so-tagger next-version` (a MINOR bump: v1.3.0 gives v1.4.0; PATCH and MAJOR bumps stay
+   manual, through CT), and fails if no Release is published yet. Then it collects the
+   Questions, runs `prepare` and `split` on the grown dataset and uploads the raw dataset, the
+   prepared data and the split as the `pipeline-data-vX.Y.Z` artifact.
+2. The [train block](#job-graph) trains, evaluates, packages and gates both Taggers of the
+   Candidate on that artifact, under the computed version. Nothing is committed in a dry run, so
+   the data is handed to it rather than read from the repository.
+3. **compare** runs once both Taggers are trained, even if one failed its gate. It downloads the
+   Production release's Taggers, runs [`so-tagger compare`](#comparing-a-candidate-with-the-production-release)
+   on the new test split, regenerates the [documentation blocks](development.md#generated-documentation-blocks)
+   for the computed version from the Candidate's metrics, and uploads the comparison
+   (`pipeline-comparison-vX.Y.Z`: `comparison.json` and `comparison.md`) and the documentation
+   (`pipeline-docs-vX.Y.Z`: the README, the report with its charts and this guide). It fails when
+   the Candidate regresses, after the uploads.
+4. **summary** always runs: the version, the Questions asked for, collected and appended, each
+   Tagger's gate verdict, the comparison table (each Tagger's micro-F1 next to the Production
+   release's, with its verdict), and "Dry run: nothing published".
+
+The artifacts of a run are what a real run would have committed and published: download them
+with `gh run download <run-id>`.

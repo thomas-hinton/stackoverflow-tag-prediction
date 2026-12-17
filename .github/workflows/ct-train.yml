@@ -7,6 +7,10 @@ name: CT train
 # results are left in the run's artifacts, for the publish block (`ct-publish.yml`) to turn into
 # a Release later. A preview of the Release notes is written to the run's summary.
 #
+# By default it trains on the committed data. Given `data_artifact`, it trains on the raw dataset
+# and split of that artifact of the caller's run instead: the pipeline's dry run grows the data
+# without committing it.
+#
 #   prepare ──┬── train-linear ──────┬── results
 #             └── train-transformer ─┘
 #
@@ -26,6 +30,11 @@ on:
         default: both
       ref:
         description: "Branch, tag or commit to train on; defaults to the commit of the caller"
+        required: false
+        type: string
+        default: ""
+      data_artifact:
+        description: "Artifact of the caller's run holding the data/ directory to train on (raw dataset and splits/); empty trains on the committed data"
         required: false
         type: string
         default: ""
@@ -86,6 +95,13 @@ jobs:
         id: commit
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Download the data to train on
+        if: ${{ inputs.data_artifact != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.data_artifact }}
+          path: data
+
       # Fails before hours of training rather than at publication.
       - name: Fail if the Release already exists
         run: |
@@ -108,15 +124,25 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      # The committed split is the reference both Taggers are compared on: training goes on only
-      # if the committed raw dataset and configuration still regenerate it byte for byte.
+      # The split is the reference both Taggers are compared on: training goes on only if the raw
+      # dataset and configuration still regenerate it byte for byte. Without a data artifact,
+      # both are the committed ones.
       - name: Check that the split is reproducible
+        env:
+          DATA_ARTIFACT: ${{ inputs.data_artifact }}
         run: |
+          given="$RUNNER_TEMP/given-splits"
+          cp -R data/splits "$given"
           uv run so-tagger prepare
           uv run so-tagger split
-          if ! git diff --exit-code --stat -- data/splits \
-            || [ -n "$(git status --porcelain -- data/splits)" ]; then
-            echo "::error::The regenerated split differs from the committed one in data/splits/: regenerate and commit it, or restore the data and configuration it was made from."
+          if [ -z "$DATA_ARTIFACT" ]; then
+            if ! git diff --exit-code --stat -- data/splits \
+              || [ -n "$(git status --porcelain -- data/splits)" ]; then
+              echo "::error::The regenerated split differs from the committed one in data/splits/: regenerate and commit it, or restore the data and configuration it was made from."
+              exit 1
+            fi
+          elif ! diff -rq "$given" data/splits; then
+            echo "::error::The split of artifact $DATA_ARTIFACT is not the one its raw dataset and config.toml regenerate."
             exit 1
           fi
 
@@ -143,6 +169,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.commit }}
+
+      - name: Download the data to train on
+        if: ${{ inputs.data_artifact != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.data_artifact }}
+          path: data
 
       # An empty gate result from the start keeps the artifact's layout (dist/, metrics/, gate/)
       # stable even when the job stops early; the gate fills it in.
