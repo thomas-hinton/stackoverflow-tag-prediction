@@ -60,18 +60,23 @@ def train_run(directory: Path, raw: Path, config: Path, kinds: tuple[str, ...]) 
     invoke("prepare", "--raw", raw, "--output-dir", run.prepared, "--config", config)
     invoke("split", "--prepared-dir", run.prepared, "--output-dir", run.splits, "--config", config)
     for kind in kinds:
-        invoke(
-            "train",
-            "--tagger",
-            kind,
-            "--splits-dir",
-            run.splits,
-            "--output-dir",
-            run.taggers / kind,
-            "--config",
-            config,
-        )
+        train(kind, run.splits, run.taggers / kind, config)
     return run
+
+
+def train(kind: str, splits: Path, tagger_dir: Path, config: Path) -> Path:
+    invoke(
+        "train",
+        "--tagger",
+        kind,
+        "--splits-dir",
+        splits,
+        "--output-dir",
+        tagger_dir,
+        "--config",
+        config,
+    )
+    return tagger_dir
 
 
 def write_config(directory: Path, config_toml: str, tolerance: float | None = None) -> Path:
@@ -210,17 +215,7 @@ WEAK_LINEAR = ("C = 10.0", "C = 0.0001")
 def weak_linear_tagger(directory: Path, config_toml: str, run: TrainedRun) -> Path:
     directory.mkdir()
     config = write_config(directory, config_toml.replace(*WEAK_LINEAR))
-    tagger_dir = directory / "linear"
-    invoke(
-        "train",
-        "--splits-dir",
-        run.splits,
-        "--output-dir",
-        tagger_dir,
-        "--config",
-        config,
-    )
-    return tagger_dir
+    return train("linear", run.splits, directory / "linear", config)
 
 
 def test_a_candidate_below_the_production_release_by_more_than_the_tolerance_fails(
@@ -262,18 +257,7 @@ def test_one_regressing_tagger_kind_fails_the_whole_comparison(
 ) -> None:
     needs_transformer_extra("transformer")
     config = write_config(tmp_path, fixture_config_toml)
-    transformer = tmp_path / "transformer"
-    invoke(
-        "train",
-        "--tagger",
-        "transformer",
-        "--splits-dir",
-        production.splits,
-        "--output-dir",
-        transformer,
-        "--config",
-        config,
-    )
+    transformer = train("transformer", production.splits, tmp_path / "transformer", config)
     # The same Transformer tagger on both sides; a weak Linear tagger in the Candidate only.
     production_dir = tmp_path / "production"
     shutil.copytree(production.taggers / "linear", production_dir / "linear")

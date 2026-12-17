@@ -24,6 +24,8 @@ from so_tagger.taggers import Tagger
 
 COMPARISON_SCHEMA_VERSION = 1
 
+FLOAT_MARGIN = 1e-9
+
 CANDIDATE = "Candidate"
 PRODUCTION_RELEASE = "Production release"
 
@@ -65,7 +67,8 @@ class TaggerComparison:
 
     @property
     def passed(self) -> bool:
-        return self.candidate_micro_f1 >= self.production_micro_f1 - self.tolerance
+        # The margin keeps a difference of exactly -tolerance from failing on float rounding.
+        return self.difference >= -self.tolerance - FLOAT_MARGIN
 
     def reason(self) -> str:
         """Why the Tagger kind fails the comparison, in one line."""

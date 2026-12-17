@@ -298,10 +298,7 @@ def evaluate(
         questions = read_questions(splits_dir / f"{split_name}.jsonl")
         metrics = evaluate_tagger(loaded, questions)
         report = metrics_report(loaded, split_name, len(questions), metrics, current_git_commit())
-    metrics_path.parent.mkdir(parents=True, exist_ok=True)
-    metrics_path.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    _write_text(metrics_path, _json_text(report))
     typer.echo(
         f"Evaluated the {tagger} Tagger on {len(questions)} {split_name} Questions "
         f"(Score cut-off {loaded.score_cutoff:.2f})."
@@ -407,10 +404,8 @@ def compare(
         )
     report = comparison.to_json(current_git_commit())
     markdown = comparison.markdown()
-    for path in (output, table):
-        path.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    table.write_text(markdown, encoding="utf-8")
+    _write_text(output, _json_text(report))
+    _write_text(table, markdown)
     typer.echo(markdown, nl=False)
     typer.echo(f"Comparison written to {output} and {table}")
     if not comparison.passed:
@@ -661,6 +656,15 @@ def suggest(
         loaded = load_tagger(tagger_dir or DEFAULT_TAGGERS_DIR / tagger, kind=tagger)
         suggestions = loaded.suggest(title)
     typer.echo(_as_json(suggestions) if as_json else _as_table(suggestions))
+
+
+def _json_text(report: object) -> str:
+    return json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+
+
+def _write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 def _as_json(suggestions: SuggestionList) -> str:
