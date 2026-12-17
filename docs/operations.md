@@ -132,7 +132,8 @@ pandas) and the package's (scikit-learn, scipy); Compose caps its memory at 512 
 [Render](https://render.com) hosts the demo for free: the light API image and the demo image
 run as two web services, pulled from GHCR as they are (nothing is built on Render). The
 [`render.yaml`](../render.yaml) Blueprint at the repository root declares them, so deploying
-takes a few clicks and no secret. The project's own deployment, made by following this guide,
+takes a few clicks; the deploy hooks that keep it up to date are the only secrets
+(step 7). The project's own deployment, made by following this guide,
 is live at <https://so-tagger-demo.onrender.com> (API: <https://so-tagger-api.onrender.com>).
 
 <!-- operations-production-release:start -->
@@ -252,12 +253,60 @@ Open the demo's URL (such as `https://so-tagger-demo.onrender.com`):
 ### 7. Updating
 
 A new Release moves `latest-linear` and `latest` on GHCR, but an image-backed service **never
-redeploys on its own** when its tag moves. On each service (the API first), choose **Manual
-Deploy > Deploy latest reference**: Render pulls the image again on every deploy. Each service
-also has a **Deploy Hook** URL under **Settings**; a `POST` to it starts the same deploy, for
-example from a script. When the Blueprint's auto sync is on (the default),
-Render applies changes to `render.yaml` on `main` to the services; a `sync: false` value is
-never asked again, so change it in **Environment**.
+redeploys on its own** when its tag moves. The
+[`deploy-render.yml`](../.github/workflows/deploy-render.yml) workflow does it: it calls each
+service's **deploy hook** (the API first, then the demo), waits until the public API's
+`/health` reports the Release's version for the Linear tagger (for up to 10 minutes, since a
+free service may be asleep), then checks that the demo answers on `/_stcore/health`. Its
+summary names the Release, the image deployed on each service, the version observed and how
+long it took. It builds nothing: the images are those CD pushed.
+
+Each hook is asked to deploy the Release's own tag (`vX.Y.Z-linear` for the API, `vX.Y.Z` for
+the demo) through Render's `imgURL` parameter, so an older Release can be redeployed as well.
+That choice holds for that deploy only: the services' settings keep the `latest` tags, which a
+deploy started from the dashboard uses.
+
+**Set up the deploy hooks, once.** A deploy hook URL is a **credential**: anyone who holds it
+can redeploy the service. Never paste it in an issue, a commit or a log; if one leaks, click
+**Regenerate hook** in the same place and store the new URL.
+
+1. In the Render dashboard, open `so-tagger-api` > **Settings** > **Deploy** > **Deploy
+   Hook**, and copy the URL (`https://api.render.com/deploy/srv-…?key=…`).
+2. Store it as the `RENDER_API_DEPLOY_HOOK` repository secret: **Settings → Secrets and
+   variables → Actions → New repository secret**, or `gh secret set RENDER_API_DEPLOY_HOOK`
+   and paste the URL when asked (it then stays out of the shell history).
+3. Do the same for `so-tagger-demo`, as the `RENDER_DEMO_DEPLOY_HOOK` secret
+   (`gh secret set RENDER_DEMO_DEPLOY_HOOK`).
+
+**Deploy a Release by hand**, for example to recover from a failed deployment: **Actions >
+Deploy to Render > Run workflow**, with the Release tag (such as `v1.3.0`), or
+
+```bash
+gh workflow run deploy-render.yml -f release_tag=v1.3.0
+```
+
+Other workflows can call it through `workflow_call` with the same input, once CD has pushed
+the Release's images.
+
+**When it fails**, Render keeps the previous version online: the demo stays up, on the version
+it served before. The error names what went wrong:
+
+- *The `RENDER_…_DEPLOY_HOOK` repository secret is not set*: nothing was called. Add the
+  secret as above and run the workflow again.
+- *Render refused the … deploy hook (HTTP …)*: 401 or 404, the hook was regenerated or
+  mistyped: store it again. 400, the image does not belong to the service: check that the
+  service's image is the one in `render.yaml`. 409, the service is suspended (see the table
+  below).
+- *`/health` still reports …, not vX.Y.Z*: the deploy did not go live in time. Open the
+  service's **Events** and **Logs**: a deploy still in progress can be waited for, and the
+  workflow run again; a failed deploy is diagnosed with the table below.
+- *The API already serves vX.Y.Z* (a warning): `/health` shows the version, not when the
+  instance started, so the run cannot tell the new deploy from the old instance. Check that the
+  deploy is **Live** in the service's **Events**.
+
+When the Blueprint's auto sync is on (the default), Render applies changes to `render.yaml` on
+`main` to the services; a `sync: false` value is never asked again, so change it in
+**Environment**.
 
 ### 8. Troubleshooting
 

@@ -2,8 +2,8 @@
 # GHCR by the CD workflow (nothing is built on Render). Step-by-step guide, and the Render pages
 # each key was checked against: docs/operations.md, "Deploying on Render".
 #   Render dashboard > New > Blueprint > this repository and branch > fill SO_TAGGER_API_URL > Deploy
-# Image-backed services never redeploy on their own when a Release moves a tag: run
-# Manual Deploy > Deploy latest reference on each service.
+# Image-backed services never redeploy on their own when a Release moves a tag: the
+# deploy-render.yml workflow calls each service's deploy hook (docs/operations.md, step 7).
 services:
   # The light API image: the Linear tagger only, about 140 MiB of memory, within the free
   # plan's 512 MB. It reports the Transformer tagger as not loaded.

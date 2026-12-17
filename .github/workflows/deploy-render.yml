@@ -1,0 +1,204 @@
+name: Deploy to Render
+
+# Puts a Release online on the public demo, then waits until it is really serving: the API's
+# `/health` must report the Release's version for the Linear tagger, and the demo must answer on
+# its own health endpoint. Nothing is built here: the images are the ones CD pushed to GHCR.
+#
+# Each Render service has a deploy hook, a URL that starts a deploy when it receives a POST. The
+# two URLs are credentials, stored as the RENDER_API_DEPLOY_HOOK and RENDER_DEMO_DEPLOY_HOOK
+# repository secrets and never printed. The `imgURL` query parameter makes each hook deploy the
+# Release's own tag (`vX.Y.Z-linear` for the API, `vX.Y.Z` for the demo) instead of the `latest`
+# tags in the services' settings, so that an older Release can be redeployed too; later deploys
+# started from the dashboard go back to the `latest` tags. See docs/operations.md, "Deploying
+# on Render".
+#
+# Render keeps the previous version online until the new one passes its health check, so a
+# failed run leaves the demo up, on the version it served before.
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Release to deploy (vMAJOR.MINOR.PATCH), whose images CD has pushed"
+        required: true
+        type: string
+    secrets:
+      # Optional here so that a missing one fails in the first step, with its name.
+      RENDER_API_DEPLOY_HOOK:
+        required: false
+      RENDER_DEMO_DEPLOY_HOOK:
+        required: false
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release to deploy (vMAJOR.MINOR.PATCH), whose images CD has pushed"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Two deployments never overlap: a new one waits for the current one, whatever its Release (GitHub
+# keeps a single waiting run: a third one replaces it). Its callers hold `ct`, never this group,
+# so calling it cannot deadlock.
+concurrency:
+  group: deploy-render
+  cancel-in-progress: false
+
+env:
+  API_URL: https://so-tagger-api.onrender.com
+  DEMO_URL: https://so-tagger-demo.onrender.com
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    # About ten minutes of polling for the API, five for the demo, the hooks, and the last poll of
+    # each loop overshooting its deadline: the clear errors below come before this timeout.
+    timeout-minutes: 25
+    steps:
+      - name: Check the Release and the secrets
+        id: release
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RENDER_API_DEPLOY_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
+          RENDER_DEMO_DEPLOY_HOOK: ${{ secrets.RENDER_DEMO_DEPLOY_HOOK }}
+        run: |
+          missing=0
+          for secret in RENDER_API_DEPLOY_HOOK RENDER_DEMO_DEPLOY_HOOK; do
+            if [ -z "${!secret}" ]; then
+              echo "::error::The $secret repository secret is not set: nothing was deployed. See docs/operations.md, \"Deploying on Render\"."
+              missing=1
+            fi
+          done
+          if ! [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Release tag '$RELEASE_TAG' is not vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          if ! gh release view "$RELEASE_TAG" --repo "$REPOSITORY" > /dev/null; then
+            echo "::error::Release $RELEASE_TAG does not exist: nothing was deployed."
+            exit 1
+          fi
+          [ "$missing" = 0 ] || exit 1
+          image="ghcr.io/${REPOSITORY,,}"
+          {
+            echo "tag=$RELEASE_TAG"
+            echo "api_image=$image:$RELEASE_TAG-linear"
+            echo "demo_image=$image-demo:$RELEASE_TAG"
+          } >> "$GITHUB_OUTPUT"
+
+      # /health tells the version, not when the instance started: if the Release is already
+      # served, the old instance passes the check below before the new one is live.
+      - name: Record the version served before the deploy
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          before=$( (curl --silent --fail --max-time 90 "$API_URL/health" \
+            | jq -r '.taggers.linear.version // "none"') 2> /dev/null || echo unreachable)
+          echo "The API serves $before before the deploy."
+          if [ "$before" = "$RELEASE_TAG" ]; then
+            echo "::warning::The API already serves $RELEASE_TAG: this run cannot tell the new deploy from the old instance. Check the deploy is Live in the service's Events in the Render dashboard."
+          fi
+          echo "started=$(date +%s)" >> "$GITHUB_ENV"
+
+      # The API first: the demo calls it. The hook URLs are never echoed, and curl's own error
+      # messages do not repeat the URL. `--get` appends imgURL, URL-encoded, to the hook's own
+      # `?key=` query, and `-X POST` keeps the request a POST.
+      - name: Trigger the deploys
+        env:
+          RENDER_API_DEPLOY_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
+          RENDER_DEMO_DEPLOY_HOOK: ${{ secrets.RENDER_DEMO_DEPLOY_HOOK }}
+          API_IMAGE: ${{ steps.release.outputs.api_image }}
+          DEMO_IMAGE: ${{ steps.release.outputs.demo_image }}
+        run: |
+          deploy() {
+            local service=$1 hook=$2 image=$3 status
+            status=$(curl --silent --show-error --output response.json --write-out '%{http_code}' \
+              --max-time 60 -X POST "$hook" --get --data-urlencode "imgURL=$image") || {
+              echo "::error::The $service deploy hook could not be reached: nothing more was deployed. Render keeps the previous version online."
+              exit 1
+            }
+            case "$status" in
+              200) echo "$service: deploy $(jq -r '.deploy.id // "started"' response.json) of $image." ;;
+              202) echo "$service: a deploy is already in progress; Render deploys $image after it." ;;
+              *)
+                echo "::error::Render refused the $service deploy hook (HTTP $status): 400 means the image $image does not match the service's image, 401 or 404 a wrong or regenerated hook, 409 a suspended service. Render keeps the previous version online."
+                exit 1 ;;
+            esac
+          }
+          deploy so-tagger-api "$RENDER_API_DEPLOY_HOOK" "$API_IMAGE"
+          deploy so-tagger-demo "$RENDER_DEMO_DEPLOY_HOOK" "$DEMO_IMAGE"
+
+      # Until the new instance passes its health check, Render keeps routing to the old one, which
+      # reports the previous version. A free service asleep takes about a minute to wake up.
+      - name: Wait for the API to serve the Release
+        id: api
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          deadline=$((SECONDS + 600))
+          observed="none"
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            observed="unreachable"
+            if curl --silent --fail --max-time 90 "$API_URL/health" > health.json; then
+              observed=$(jq -r '.taggers.linear.version // "none"' health.json 2> /dev/null \
+                || echo "an answer that is not JSON")
+              if [ "$observed" = "$RELEASE_TAG" ]; then
+                cat health.json
+                {
+                  echo "version=$observed"
+                  echo "seconds=$(( $(date +%s) - started ))"
+                } >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            fi
+            echo "The API serves $observed, waiting for $RELEASE_TAG."
+            sleep 20
+          done
+          echo "version=$observed" >> "$GITHUB_OUTPUT"
+          echo "::error::After 10 minutes, $API_URL/health still reports $observed (last poll), not $RELEASE_TAG. Render keeps the previous version online: read the service's Events and Logs in the Render dashboard."
+          exit 1
+
+      - name: Wait for the demo to answer
+        run: |
+          deadline=$((SECONDS + 300))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            if curl --silent --fail --max-time 90 --output /dev/null "$DEMO_URL/_stcore/health"; then
+              echo "The demo answers at $DEMO_URL."
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::After 5 minutes, $DEMO_URL/_stcore/health still does not answer 200. Render keeps the previous version online: read the service's Events and Logs in the Render dashboard."
+          exit 1
+
+      - name: Summary
+        if: ${{ always() }}
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          API_IMAGE: ${{ steps.release.outputs.api_image }}
+          DEMO_IMAGE: ${{ steps.release.outputs.demo_image }}
+          OBSERVED: ${{ steps.api.outputs.version }}
+          SECONDS_TO_VERSION: ${{ steps.api.outputs.seconds }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          elapsed="–"
+          if [ -n "$SECONDS_TO_VERSION" ]; then
+            elapsed="$((SECONDS_TO_VERSION / 60)) min $((SECONDS_TO_VERSION % 60)) s"
+          fi
+          {
+            echo "## Render deployment of $RELEASE_TAG: $OUTCOME"
+            echo
+            echo "| Service | Image | URL |"
+            echo "| --- | --- | --- |"
+            echo "| \`so-tagger-api\` | \`${API_IMAGE:-–}\` | $API_URL |"
+            echo "| \`so-tagger-demo\` | \`${DEMO_IMAGE:-–}\` | $DEMO_URL |"
+            echo
+            echo "- Version reported by \`/health\`: ${OBSERVED:-not checked}"
+            echo "- Time from the deploy hooks to that version on \`/health\`: $elapsed"
+            if [ "$OUTCOME" != "success" ]; then
+              echo
+              echo "Render keeps the previous version online until a new one passes its health check."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
