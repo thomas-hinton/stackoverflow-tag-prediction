@@ -2,6 +2,10 @@
 
 All repository content must be written in English: commit messages, branch names, issues, pull requests, review comments, code, comments and documentation. This applies to every collaborator and agent, whatever language is used in conversation.
 
+## Contributing
+
+Follow the conventions in the README's [Contributing](README.md#contributing) section (issues, branch names, Conventional Commits, one pull request per sub-issue, squash merge) and the self-review rule in [docs/development.md](docs/development.md#why-required-approvals-are-0).
+
 ## Agent skills
 
 ### Issue tracker
