@@ -110,7 +110,7 @@ jobs:
           uv run so-tagger collect "${count[@]}" | tee "$RUNNER_TEMP/collect.txt"
           {
             echo "report<<COLLECT_REPORT"
-            grep -v '^Raw dataset updated' "$RUNNER_TEMP/collect.txt"
+            sed '/^Raw dataset updated/d' "$RUNNER_TEMP/collect.txt"
             echo "COLLECT_REPORT"
           } >> "$GITHUB_OUTPUT"
 
@@ -151,8 +151,6 @@ jobs:
     if: ${{ !cancelled() && needs.collect.result == 'success' && needs.train.outputs.prepared == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    outputs:
-      verdict: ${{ steps.compare.outcome }}
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ needs.collect.outputs.release_tag }}
@@ -166,6 +164,8 @@ jobs:
           name: ${{ needs.collect.outputs.data_artifact }}
           path: data
 
+      # Each Tagger's artifact holds dist/<kind>-*, metrics/<kind>-test.json and gate/<kind>.*:
+      # merged, they never collide.
       - name: Download the Candidate
         uses: actions/download-artifact@v8
         with:
@@ -233,10 +233,15 @@ jobs:
             docs/images/report/
           if-no-files-found: error
 
+      # `compare` writes its file even when the Candidate regresses: without it, it crashed.
       - name: Fail if the Candidate regresses
         if: ${{ steps.compare.outcome != 'success' }}
         run: |
-          echo "::error::The Candidate is worse than the Production release $PRODUCTION_TAG: see the comparison in the run summary."
+          if [ -s comparison/comparison.json ]; then
+            echo "::error::The Candidate is worse than the Production release $PRODUCTION_TAG: see the comparison in the run summary."
+          else
+            echo "::error::The comparison could not be made: see the log of the compare step."
+          fi
           exit 1
 
   summary:
@@ -246,6 +251,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Download the Candidate's metrics
+        if: ${{ needs.collect.outputs.release_tag != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "*-tagger-${{ needs.collect.outputs.release_tag }}"
+          merge-multiple: true
+
       - name: Download the comparison
         if: ${{ needs.collect.outputs.release_tag != '' }}
         continue-on-error: true
@@ -263,7 +276,6 @@ jobs:
           PREPARED: ${{ needs.train.outputs.prepared }}
           LINEAR_GATE: ${{ needs.train.outputs.linear_gate }}
           TRANSFORMER_GATE: ${{ needs.train.outputs.transformer_gate }}
-          VERDICT: ${{ needs.compare.outputs.verdict }}
         run: |
           {
             echo "# Pipeline ${RELEASE_TAG:-(no version computed)}"
@@ -280,15 +292,21 @@ jobs:
             echo
             while IFS= read -r line; do echo "- $line"; done <<< "$REPORT"
             echo
-            echo "## Quality gate"
+            echo "## Candidate and quality gate"
             echo
             if [ "$PREPARED" != "success" ]; then
               echo "**The train block's prepare job failed**: no Tagger was trained."
             else
-              echo "| Tagger | Quality gate |"
-              echo "| --- | --- |"
-              echo "| Linear tagger | ${LINEAR_GATE:-not-run} |"
-              echo "| Transformer tagger | ${TRANSFORMER_GATE:-not-run} |"
+              echo "| Tagger | Test micro-F1 | Quality gate |"
+              echo "| --- | ---: | --- |"
+              for kind in linear transformer; do
+                metrics="metrics/$kind-test.json"
+                micro_f1="–"
+                if [ -f "$metrics" ]; then micro_f1=$(jq -r '.metrics.micro_f1 * 10000 | round / 10000' "$metrics"); fi
+                gate=$LINEAR_GATE
+                if [ "$kind" = transformer ]; then gate=$TRANSFORMER_GATE; fi
+                echo "| ${kind^} tagger | $micro_f1 | ${gate:-not-run} |"
+              done
             fi
             echo
             if [ -s comparison/comparison.md ]; then

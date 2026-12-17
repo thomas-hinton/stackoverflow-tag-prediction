@@ -335,11 +335,11 @@ def test_the_pipeline_compares_the_candidate_with_the_production_release() -> No
     compare = next(
         job
         for job in pipeline["jobs"].values()
-        if any("so-tagger compare" in step.get("run", "") for step in job.get("steps", []))
+        if "so-tagger compare" in "\n".join(step_runs({"jobs": {"job": job}}))
     )
 
     assert train_id in compare["needs"]
-    runs = "".join(step.get("run", "") for step in compare["steps"])
+    runs = "\n".join(step_runs({"jobs": {"job": compare}}))
     assert "gh release download" in runs
     assert "so-tagger docs" in runs
 

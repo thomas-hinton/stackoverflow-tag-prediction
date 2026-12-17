@@ -65,9 +65,7 @@ def next_minor_version(latest_release_tag: str | None) -> str:
     """
     if latest_release_tag is None:
         return "0.1.0"
-    match = RELEASE_TAG_PATTERN.fullmatch(check_release_tag(latest_release_tag))
-    assert match is not None
-    major, minor = int(match[1]), int(match[2])
+    major, minor, _ = (int(part) for part in check_release_tag(latest_release_tag)[1:].split("."))
     return f"{major}.{minor + 1}.0"
 
 

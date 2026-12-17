@@ -840,8 +840,9 @@ flowchart LR
    (`pipeline-docs-vX.Y.Z`: the README, the report with its charts and this guide). It fails when
    the Candidate regresses, after the uploads.
 4. **summary** always runs: the version, the Questions asked for, collected and appended, each
-   Tagger's gate verdict, the comparison table (each Tagger's micro-F1 next to the Production
-   release's, with its verdict), and "Dry run: nothing published".
+   Candidate Tagger's test micro-F1 and gate verdict, the comparison table (each Tagger's
+   micro-F1 next to the Production release's, with its verdict), and "Dry run: nothing
+   published".
 
 The artifacts of a run are what a real run would have committed and published: download them
 with `gh run download <run-id>`.
