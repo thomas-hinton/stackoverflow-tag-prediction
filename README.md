@@ -31,14 +31,24 @@ curl -s -X POST http://127.0.0.1:8000/suggest \
   -d '{"title": "How do I parse JSON in Python?"}'
 ```
 
+<!-- readme-suggest-example:start -->
 ```json
-{"tagger":"linear","version":"v1.2.0","suggestions":[{"tag":"python","score":0.9997604176231566},{"tag":"json","score":0.990281053219304}]}
+{"tagger":"linear","version":"v1.3.0","suggestions":[{"tag":"python","score":0.9997604176231566},{"tag":"json","score":0.990281053219304}]}
 ```
+<!-- readme-suggest-example:end -->
 
 Add `"tagger": "transformer"` to the body to ask the Transformer tagger. The interactive API
-documentation is at <http://127.0.0.1:8000/docs>. `SO_TAGGER_IMAGE_TAG=v1.2.0 docker compose up`
-pins a Release; the other settings, the image's measurements and how to build it yourself are
-in [docs/operations.md](docs/operations.md#running-the-image).
+documentation is at <http://127.0.0.1:8000/docs>. `docker compose up` runs the latest Release;
+to pin one:
+
+<!-- readme-pinned-release:start -->
+```bash
+SO_TAGGER_IMAGE_TAG=v1.3.0 docker compose up   # pins Release v1.3.0 instead of the latest one
+```
+<!-- readme-pinned-release:end -->
+
+The other settings, the image's measurements and how to build it yourself are in
+[docs/operations.md](docs/operations.md#running-the-image).
 
 ## Demo
 
@@ -105,16 +115,18 @@ for the same three Titles: a clear one (a technology is named), an ambiguous one
 off-topic one. Each call is headed by one line naming the endpoint, the Tagger and the Title,
 and its JSON is indented:
 
+<!-- readme-demo-example:start -->
 ```text
 === POST /suggest with the linear tagger: "How do I parse JSON in Python?"
 {
   "tagger": "linear",
-  "version": "v1.2.0",
+  "version": "v1.3.0",
   "suggestions": [
     {
       "tag": "python",
       ...
 ```
+<!-- readme-demo-example:end -->
 
 A Tagger that is not loaded gets one "not loaded" line and the demo carries on; an API that is
 not running gets one message saying how to start it, and a non-zero exit. The script takes the
@@ -251,7 +263,7 @@ Running the checks, the data exploration and the documentation screenshots are c
 
 ## Documentation
 
-- [Comparison report](docs/report.md): the two Taggers compared on the v1.0.0 Release, the
+- [Comparison report](docs/report.md): the two Taggers compared on the latest Release, the
   choices behind them, limitations and next steps.
 - [Glossary](GLOSSARY.md): the domain language used in code, docs and issues.
 - [Score cut-off tuning and the metrics file](docs/metrics.md).

@@ -18,7 +18,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from so_tagger.release import metric_value  # noqa: E402
-from so_tagger.report import TAG_TABLE_SIZE, ReportError, ranked_tags, tagger_name  # noqa: E402
+from so_tagger.report import (  # noqa: E402
+    COMPARED_METRICS,
+    TAG_TABLE_SIZE,
+    ReportError,
+    ranked_tags,
+    tagger_name,
+)
 
 SURFACE = "#ffffff"
 TEXT_PRIMARY = "#191919"
@@ -28,18 +34,6 @@ TAGGER_COLORS = {"linear": "#257de0", "transformer": "#f47230"}
 """Reference categorical palette, first two slots (validated as a pair). A Tagger keeps its
 color in every chart of the report."""
 OTHER_COLOR = "#7a5cd6"
-
-COMPARED_METRICS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("micro-F1", ("micro_f1",)),
-    ("macro-F1", ("macro_f1",)),
-    ("P@1", ("precision_at_k", "1")),
-    ("P@3", ("precision_at_k", "3")),
-    ("P@5", ("precision_at_k", "5")),
-    ("R@1", ("recall_at_k", "1")),
-    ("R@3", ("recall_at_k", "3")),
-    ("R@5", ("recall_at_k", "5")),
-)
-"""The metrics of the grouped bar chart: label and path inside ``metrics``."""
 
 
 def draw_report_charts(metrics_files: Sequence[Mapping[str, Any]], output_dir: Path) -> list[Path]:

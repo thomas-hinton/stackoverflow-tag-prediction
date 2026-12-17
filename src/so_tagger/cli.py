@@ -3,11 +3,11 @@
 import json
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 import uvicorn
@@ -41,6 +41,7 @@ from so_tagger.demo import (
     INSTALL_HINT,
     streamlit_command,
 )
+from so_tagger.doc_blocks import DocsError, render_documents, write_documents
 from so_tagger.domain import SuggestionList
 from so_tagger.evaluation import (
     EvaluationError,
@@ -50,7 +51,8 @@ from so_tagger.evaluation import (
     summary,
 )
 from so_tagger.quality_gate import QualityGateError, check_quality_gate, read_metrics_file
-from so_tagger.release import ReleaseError, package_tagger, release_notes
+from so_tagger.release import ReleaseError, check_release_tag, package_tagger, release_notes
+from so_tagger.release_docs import DocumentPaths, release_renderers
 from so_tagger.report import END_MARKER, START_MARKER, ReportError, embed_in_report, report_tables
 from so_tagger.split import SPLIT_NAMES, SplitError, split_questions, write_split
 from so_tagger.taggers import TAGGER_KINDS, TaggerError, load_tagger, train_tagger
@@ -61,6 +63,9 @@ DEFAULT_SPLITS_DIR = Path("data/splits")
 DEFAULT_TAGGERS_DIR = Path("artifacts")
 DEFAULT_METRICS_DIR = Path("metrics")
 DEFAULT_RELEASE_DIR = Path("dist")
+DEFAULT_REPORT_PATH = Path("docs/report.md")
+DEFAULT_README_PATH = Path("README.md")
+DEFAULT_OPERATIONS_PATH = Path("docs/operations.md")
 DEFAULT_REPORT_CHARTS_DIR = Path("docs/images/report")
 DEFAULT_COMPARISON_PATH = DEFAULT_METRICS_DIR / "comparison.json"
 DEFAULT_COMPARISON_TABLE_PATH = DEFAULT_METRICS_DIR / "comparison.md"
@@ -118,6 +123,7 @@ def _user_errors() -> Iterator[None]:
         ComparisonError,
         ConfigError,
         DatasetError,
+        DocsError,
         EvaluationError,
         QualityGateError,
         ReleaseError,
@@ -612,6 +618,15 @@ def report_charts_command(
     and R@k, and <tagger>-tag-f1.png, each Tagger's best and worst Supported tags by F1. Needs
     matplotlib, from the `docs` dependency group (`uv sync --group docs`).
     """
+    draw_report_charts = _report_charts_drawer()
+    with _user_errors():
+        written = draw_report_charts([read_metrics_file(path) for path in metrics], output_dir)
+    for path in written:
+        typer.echo(f"Chart written to {path}")
+
+
+def _report_charts_drawer() -> Callable[[list[dict[str, Any]], Path], list[Path]]:
+    """``draw_report_charts``, or a clean exit when matplotlib (the `docs` group) is missing."""
     try:
         from so_tagger.report_charts import draw_report_charts
     except ModuleNotFoundError as error:
@@ -620,9 +635,77 @@ def report_charts_command(
             err=True,
         )
         raise typer.Exit(code=1) from error
+    return draw_report_charts
+
+
+@app.command("docs")
+def docs_command(
+    release_tag: Annotated[
+        str, typer.Option(help="Release the documentation is brought in step with: vX.Y.Z.")
+    ],
+    metrics: Annotated[
+        list[Path],
+        typer.Option(
+            help="Metrics file of the Release (`<kind>-metrics.json`), one per Tagger; repeat "
+            "the option for each Tagger.",
+            dir_okay=False,
+        ),
+    ],
+    raw_questions: Annotated[
+        int | None,
+        typer.Option(
+            min=1,
+            help="Questions in the raw dataset, quoted in the report next to the Questions the "
+            "Taggers were trained and evaluated on.",
+        ),
+    ] = None,
+    report: Annotated[
+        Path, typer.Option(help="Comparison report to update.", dir_okay=False)
+    ] = DEFAULT_REPORT_PATH,
+    readme: Annotated[
+        Path, typer.Option(help="README to update.", dir_okay=False)
+    ] = DEFAULT_README_PATH,
+    operations: Annotated[
+        Path, typer.Option(help="Operations guide to update.", dir_okay=False)
+    ] = DEFAULT_OPERATIONS_PATH,
+    charts: Annotated[
+        bool,
+        typer.Option(
+            help="Also draw the report's charts (needs the `docs` dependency group).",
+        ),
+    ] = True,
+    charts_dir: Annotated[
+        Path | None,
+        typer.Option(
+            help="Where to write the report's PNG charts. Defaults to images/report/ next to "
+            "the report.",
+            file_okay=False,
+        ),
+    ] = None,
+) -> None:
+    """Bring the generated blocks of the documentation in step with a Release.
+
+    Rewrites only the text between `<!-- NAME:start -->` and `<!-- NAME:end -->` lines: in the
+    comparison report, where its figures come from, its tables and its charts; in the README,
+    the version examples; in the operations guide, the Production release. Everything
+    outside the markers is left byte for byte, and a second run with the same input changes
+    nothing. A missing or unbalanced marker fails, naming the file and the marker, before any
+    file is written. With --charts (the default), also redraws the report's charts.
+    """
+    paths = DocumentPaths(
+        report, readme, operations, charts_dir or report.parent / "images" / "report"
+    )
+    draw_report_charts = _report_charts_drawer() if charts else None
     with _user_errors():
-        written = draw_report_charts([read_metrics_file(path) for path in metrics], output_dir)
-    for path in written:
+        check_release_tag(release_tag)
+        metrics_files = [read_metrics_file(path) for path in metrics]
+        documents = release_renderers(release_tag, metrics_files, paths, raw_questions)
+        changed = render_documents(documents)
+        drawn = draw_report_charts(metrics_files, paths.charts_dir) if draw_report_charts else []
+        write_documents(changed)
+    for path in documents:
+        typer.echo(f"{'Updated' if path in changed else 'Unchanged'}: {path}")
+    for path in drawn:
         typer.echo(f"Chart written to {path}")
 
 
