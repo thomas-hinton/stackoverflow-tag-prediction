@@ -483,9 +483,9 @@ flowchart LR
 | Releases, each with both Taggers and their metrics files | [Releases page](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases) |
 | Decisions | [ADR 0001](adr/0001-distilbert-fine-tuned-on-cpu.md) (DistilBERT on CPU), [ADR 0002](adr/0002-github-releases-for-model-artifacts.md) (Releases for Taggers), [ADR 0003](adr/0003-supported-tag-frequency-cutoff.md) (Supported tags), [ADR 0004](adr/0004-iteratively-stratified-frozen-split.md) (frozen split), [ADR 0005](adr/0005-split-frozen-per-release.md) (split frozen per Release) |
 
-![The GitHub Actions page of the successful CT run that produced v1.0.0: status Success, total duration 35 min 20 s, 4 artifacts, and the job graph prepare, then a train matrix of 2 jobs, then release, then deliver / image and summary, every job with a green check.](images/screenshots/github-ct-run.png)
+![The GitHub Actions page of the successful CT run that published v1.3.0 from main: status Success, and the job graph inputs, then the train block (train / prepare, a matrix of 2 training jobs, train / results), then the publish block, then deliver (image, light image, demo image) and summary, every job with a green check.](images/screenshots/github-ct-run.png)
 
-*Look at the job graph: both training jobs run as one matrix between `prepare` and `release`.*
+*Look at the job graph: CT chains the reusable train block, whose two training jobs run as one matrix, and the publish block, then calls CD.*
 
 ![The GitHub Release page of v1.0.0, released by github-actions from commit 2d5663f: its notes hold the side-by-side table of both Taggers' test metrics, Score cut-offs and training times, then the frequency cut-off and dataset sizes.](images/screenshots/github-release-v1.png)
 
