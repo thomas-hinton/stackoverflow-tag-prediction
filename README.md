@@ -262,5 +262,6 @@ Running the checks, the data exploration and the documentation screenshots are c
   - [ADR 0003: Supported tag frequency cut-off](docs/adr/0003-supported-tag-frequency-cutoff.md)
   - [ADR 0004: Iteratively stratified frozen split](docs/adr/0004-iteratively-stratified-frozen-split.md)
   - [ADR 0005: Split frozen per Release](docs/adr/0005-split-frozen-per-release.md)
+  - [ADR 0006: Continuous collection and Candidate comparison](docs/adr/0006-continuous-collection-and-candidate-comparison.md)
 - [Spec issue #2](https://github.com/thomas-hinton/stackoverflow-tag-prediction/issues/2): the
   full scope of the project.

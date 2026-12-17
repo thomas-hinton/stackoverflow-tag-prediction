@@ -35,3 +35,6 @@ num_threads = 2
 [quality_gate.min_test_micro_f1]
 linear = 0.20
 transformer = 0.20
+
+[comparison]
+tolerance = 0.01

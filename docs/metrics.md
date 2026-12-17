@@ -88,6 +88,48 @@ Conventions:
 All values are in [0, 1] except `support`, `mean_suggestions_per_question`, sizes, counts and
 durations.
 
+## Comparison file (`schema_version` 1)
+
+`so-tagger compare` checks that a **Candidate** is not worse than the **Production release**
+([ADR 0006](adr/0006-continuous-collection-and-candidate-comparison.md)). It evaluates both
+Taggers of each kind on the Candidate's test split with `evaluate_tagger`, so micro-F1 means
+exactly what it means in the metrics file, with one difference: it is computed over the
+**Candidate's Supported tags**. A Supported tag the Production release does not know is never
+suggested by it, so it scores nothing for it; a Tag only the Production release supports is
+outside the measure, and a Suggestion of it is ignored.
+
+```bash
+uv run so-tagger compare --production-dir production   # artifacts/<kind> against production/<kind>
+uv run so-tagger compare --production-dir production --tagger linear
+```
+
+Each directory holds one Tagger directory per kind, named after it (`linear/`, `transformer/`).
+A kind passes when the Candidate's micro-F1 ≥ the Production release's - `[comparison]
+tolerance` (`config.toml`); the comparison passes only when every kind compared passes, since a
+Release holds both. It exits with code 1 and one line per regressing Tagger otherwise. It does
+not replace the quality gate: the absolute floors are checked by `gate`.
+
+It writes `metrics/comparison.json` (`--output`) and `metrics/comparison.md` (`--table`), and
+prints the Markdown table, ready for a run summary, a pull request comment or Release notes.
+Both files are written whatever the verdict. The JSON file is a single object:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `schema_version` | int | `1`. Bumped on any breaking change to this schema. |
+| `passed` | bool | True when every Tagger kind passes. |
+| `tolerance` | float | `[comparison] tolerance` of the configuration. |
+| `split` | string | Always `"test"`: the Candidate's test split. |
+| `n_test_questions` | int | Questions of that test split. |
+| `candidate`, `production` | object | Each side: `version` (Release tag recorded in its Taggers, `dev` when not packaged), `n_supported_tags` and `n_questions` (train plus validation Questions its Taggers were trained and tuned on). |
+| `supported_tags` | object | `added` (Supported tags of the Candidate only) and `removed` (of the Production release only), sorted lists. |
+| `taggers` | object | One entry per Tagger kind: `candidate_micro_f1`, `production_micro_f1`, `difference` (Candidate - Production release), `tolerance` and `passed`. |
+| `git_commit` | string or null | Commit checked out when `compare` ran; null outside a git checkout. |
+| `package_version` | string | `so-tagger` version that ran `compare`. |
+| `created_at` | string | ISO 8601 UTC time the comparison file was written. |
+
+The Taggers of one side must share their version and Supported tags, and the Candidate's must
+be those of the prepared data (`--prepared-dir`); `compare` refuses to run otherwise.
+
 ## Results on the test split
 
 The results of the released Taggers (v1.0.0), with per-Tag tables and charts, are in the

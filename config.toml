@@ -66,3 +66,15 @@ num_threads = 0             # CPU threads for PyTorch; 0 keeps PyTorch's default
 # The 0.03 margin is larger than that noise.
 linear = 0.47        # 0.50851 - 0.03 = 0.47851
 transformer = 0.45   # 0.48998 - 0.03 = 0.45998
+
+[comparison]
+# A Candidate is published only if each of its Taggers reaches at least the Production release's
+# test micro-F1 minus this tolerance, both measured on the Candidate's test split over the
+# Candidate's Supported tags (`so-tagger compare`, docs/adr/0006). The tolerance absorbs the
+# run-to-run noise, so that a Candidate as good as the Production release is not rejected by
+# chance while a real regression is. The Linear tagger's score does not move between runs; the
+# Transformer tagger's moves by up to 0.022 between hosted runners (see the quality gate above),
+# so a Candidate whose Transformer tagger lands at the low end of that range may be rejected and
+# need a rerun: a larger tolerance would let real regressions of that size through. A negative
+# value forces the Candidate to beat the Production release.
+tolerance = 0.01

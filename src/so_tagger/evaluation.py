@@ -154,14 +154,34 @@ def tune_score_cutoff(tagger: Tagger, validation: Sequence[Question]) -> ScoreCu
     return best
 
 
-def evaluate_tagger(tagger: Tagger, questions: Sequence[Question]) -> Metrics:
-    """Score the Questions with the Tagger and measure its Suggestions against their Tags."""
+def evaluate_tagger(
+    tagger: Tagger, questions: Sequence[Question], measured_tags: Sequence[str] | None = None
+) -> Metrics:
+    """Score the Questions with the Tagger and measure its Suggestions against their Tags.
+
+    The Tagger suggests from its own Supported tags, through the Suggestion policy, whatever
+    ``measured_tags`` holds. ``measured_tags`` (by default the Tagger's Supported tags) sets the
+    Tags the metrics are computed over: a measured Tag the Tagger does not support is never
+    suggested, so it scores nothing for it, and a Suggestion of a Tag outside ``measured_tags``
+    is left out of the measure.
+    """
+    supported_tags = tagger.supported_tags
+    if measured_tags is None:
+        measured_tags = supported_tags
     scores = tagger.score([question.title for question in questions])
-    return compute_metrics(
-        scores,
-        true_tag_matrix(questions, tagger.supported_tags),
-        tagger.supported_tags,
-        tagger.score_cutoff,
+    ranks = score_ranks(scores, supported_tags)
+    predicted = _suggested(ranks, scores, tagger.score_cutoff)
+    # Move the Tagger's columns to those of the measured Tags. A Tag it does not support is
+    # never suggested and ranks after every Tag it does, so it never enters a top k either.
+    column = {tag: index for index, tag in enumerate(supported_tags)}
+    measured_predicted = np.zeros((len(questions), len(measured_tags)), dtype=np.bool_)
+    measured_ranks = np.full((len(questions), len(measured_tags)), len(supported_tags))
+    for target, tag in enumerate(measured_tags):
+        if tag in column:
+            measured_predicted[:, target] = predicted[:, column[tag]]
+            measured_ranks[:, target] = ranks[:, column[tag]]
+    return _metrics(
+        measured_ranks, measured_predicted, true_tag_matrix(questions, measured_tags), measured_tags
     )
 
 
@@ -177,10 +197,19 @@ def compute_metrics(
             f"Scores {scores.shape} and true Tags {true.shape} must both have one column per "
             f"Supported tag ({len(supported_tags)})."
         )
-    if scores.shape[0] == 0:
-        raise EvaluationError("Cannot evaluate a Tagger on zero Questions.")
     ranks = score_ranks(scores, supported_tags)
-    predicted = _suggested(ranks, scores, score_cutoff)
+    return _metrics(ranks, _suggested(ranks, scores, score_cutoff), true, supported_tags)
+
+
+def _metrics(
+    ranks: npt.NDArray[np.intp],
+    predicted: BoolMatrix,
+    true: BoolMatrix,
+    supported_tags: Sequence[str],
+) -> Metrics:
+    """Every metric, from the Score ranks and the Suggestions of each Question."""
+    if true.shape[0] == 0:
+        raise EvaluationError("Cannot evaluate a Tagger on zero Questions.")
     micro_precision, micro_recall, micro_f1 = _micro(predicted, true)
 
     true_positives = (predicted & true).sum(axis=0)

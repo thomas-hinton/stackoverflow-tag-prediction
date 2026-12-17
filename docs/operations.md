@@ -538,6 +538,27 @@ Transformer runs are a thin sample: if a run that trained correctly falls below 
 because a runner scores lower than any seen so far, add its score to the observed ones in
 `config.toml` and apply the rule again.
 
+### Comparing a Candidate with the Production release
+
+Before a Candidate (Taggers trained on a grown dataset) is published, `so-tagger compare`
+checks that each of its Taggers is not worse than the same kind in the Production release (the
+latest published Release), both measured on the Candidate's test split; see the
+[comparison file](metrics.md#comparison-file-schema_version-1) and
+[ADR 0006](adr/0006-continuous-collection-and-candidate-comparison.md). To reproduce a verdict
+locally, extract the Production release's archives next to the Candidate's Taggers:
+
+```bash
+for kind in linear transformer; do
+  gh release download v1.2.0 --pattern "$kind-tagger.tar.gz" --dir production
+  mkdir -p "production/$kind" && tar -xzf "production/$kind-tagger.tar.gz" -C "production/$kind"
+done
+uv run so-tagger compare --production-dir production   # Candidate in artifacts/<kind>
+```
+
+The tolerance, `[comparison] tolerance` in `config.toml`, is 0.01: the Candidate passes when
+its micro-F1 reaches the Production release's minus 0.01. Its comment there says what noise it
+absorbs.
+
 ### Reading a failed run
 
 Open the run's **summary**. Its table has one row per Tagger:
