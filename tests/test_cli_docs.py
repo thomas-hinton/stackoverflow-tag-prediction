@@ -28,14 +28,18 @@ def copy_docs(tmp_path: Path) -> dict[str, Path]:
 
 
 def run_docs(
-    paths: dict[str, Path], *args: str | Path, release_tag: str = "v1.2.0", charts: bool = False
+    paths: dict[str, Path],
+    *args: str | Path,
+    release_tag: str = "v1.2.0",
+    charts: bool = False,
+    metrics: tuple[Path, ...] = (LINEAR, TRANSFORMER),
 ) -> Result:
     return runner.invoke(
         app,
         [
             "docs",
             *("--release-tag", release_tag),
-            *("--metrics", str(LINEAR), "--metrics", str(TRANSFORMER)),
+            *(option for path in metrics for option in ("--metrics", str(path))),
             *("--report", str(paths["report"])),
             *("--readme", str(paths["readme"])),
             *("--operations", str(paths["operations"])),
@@ -85,11 +89,11 @@ def test_docs_names_the_reference_release_and_flags_an_analysis_written_for_anot
     assert result.exit_code == 0, result.output
     source = block(paths["report"].read_text(encoding="utf-8"), "report-source")
     assert source == (
-        "**Reference Release: [v1.2.0](https://github.com/thomas-hinton/"
+        "**Figures from Release [v1.2.0](https://github.com/thomas-hinton/"
         "stackoverflow-tag-prediction/releases/tag/v1.2.0)**, commit `2d5663f`. Its Taggers "
         "were trained and evaluated on 4,100 Questions with a Supported tag (2,870 train, 615 "
         "validation, 615 test), out of 4,609 Questions in the dataset, and 12 Supported tags. "
-        "Every table and chart of this report comes from that Release.\n"
+        "The tables and charts of section 6 come from that Release.\n"
         "\n"
         "> [!NOTE]\n"
         "> The hand-written analysis was last checked against Release v1.0.0, not v1.2.0: the "
@@ -152,21 +156,21 @@ def test_docs_names_the_release_in_the_readme_version_examples(tmp_path: Path) -
     assert "<!-- readme-suggest-example:end -->\n\nHand-written paragraph.\n\n" in text
 
 
-def test_docs_shows_the_latest_deployed_version_in_the_operations_guide(tmp_path: Path) -> None:
+def test_docs_names_the_production_release_in_the_operations_guide(tmp_path: Path) -> None:
     paths = copy_docs(tmp_path)
 
     result = run_docs(paths)
 
     assert result.exit_code == 0, result.output
     text = paths["operations"].read_text(encoding="utf-8")
-    assert block(text, "operations-deployed-version") == (
-        "Latest deployed version: **[v1.2.0](https://github.com/thomas-hinton/"
-        "stackoverflow-tag-prediction/releases/tag/v1.2.0)**. `curl -s "
-        "https://so-tagger-api.onrender.com/health` shows the version the API actually "
-        "serves.\n"
+    assert block(text, "operations-production-release") == (
+        "Production release: **[v1.2.0](https://github.com/thomas-hinton/"
+        "stackoverflow-tag-prediction/releases/tag/v1.2.0)**, the latest published Release. "
+        "Render serves it once both services have been redeployed; `curl -s "
+        "https://so-tagger-api.onrender.com/health` shows the version the API actually serves.\n"
     )
     assert text.endswith(
-        "<!-- operations-deployed-version:end -->\n\nMemory: 210 MiB, measured by hand.\n"
+        "<!-- operations-production-release:end -->\n\nMemory: 210 MiB, measured by hand.\n"
     )
 
 
@@ -221,15 +225,7 @@ def test_docs_counts_the_supported_tags_at_f1_zero_in_the_caption(tmp_path: Path
     zero_linear = tmp_path / "linear-metrics.json"
     zero_linear.write_text(json.dumps(linear), encoding="utf-8")
 
-    result = runner.invoke(
-        app,
-        [
-            "docs",
-            *("--release-tag", "v1.2.0", "--metrics", str(zero_linear)),
-            *("--report", str(paths["report"]), "--readme", str(paths["readme"])),
-            *("--operations", str(paths["operations"]), "--no-charts"),
-        ],
-    )
+    result = run_docs(paths, metrics=(zero_linear,))
 
     assert result.exit_code == 0, result.output
     charts = block(paths["report"].read_text(encoding="utf-8"), "report-charts")
@@ -263,8 +259,8 @@ def test_docs_draws_the_charts_next_to_the_report(tmp_path: Path) -> None:
         ),
         (
             "operations",
-            ("<!-- operations-deployed-version:start -->\n", ""),
-            "the marker <!-- operations-deployed-version:start --> is missing",
+            ("<!-- operations-production-release:start -->\n", ""),
+            "the marker <!-- operations-production-release:start --> is missing",
         ),
         (
             "report",
@@ -319,15 +315,7 @@ def test_docs_describes_ten_worst_supported_tags_all_at_f1_zero(tmp_path: Path) 
     zero_linear = tmp_path / "linear-metrics.json"
     zero_linear.write_text(json.dumps(linear), encoding="utf-8")
 
-    result = runner.invoke(
-        app,
-        [
-            "docs",
-            *("--release-tag", "v1.2.0", "--metrics", str(zero_linear)),
-            *("--report", str(paths["report"]), "--readme", str(paths["readme"])),
-            *("--operations", str(paths["operations"]), "--no-charts"),
-        ],
-    )
+    result = run_docs(paths, metrics=(zero_linear,))
 
     assert result.exit_code == 0, result.output
     charts = block(paths["report"].read_text(encoding="utf-8"), "report-charts")

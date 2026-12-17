@@ -2,8 +2,8 @@
 
 ## Deploying on Render
 
-<!-- operations-deployed-version:start -->
+<!-- operations-production-release:start -->
 stale version
-<!-- operations-deployed-version:end -->
+<!-- operations-production-release:end -->
 
 Memory: 210 MiB, measured by hand.

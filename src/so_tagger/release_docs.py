@@ -2,12 +2,12 @@
 
 ``so-tagger docs`` rewrites, for one Release and its metrics files, the generated blocks of:
 
-- the comparison report: ``report-source`` (the reference Release, its commit, the data, and the
-  version the hand-written analysis was last checked against), ``report-tables`` and
+- the comparison report: ``report-source`` (the Release the figures come from, its commit, the
+  data, and the version the hand-written analysis was last checked against), ``report-tables`` and
   ``report-charts`` (the chart images, with alt text and captions drawn from the same figures);
 - the README: ``readme-suggest-example``, ``readme-pinned-release`` and ``readme-demo-example``,
   the version examples of the quickstarts;
-- the operations guide: ``operations-deployed-version``.
+- the operations guide: ``operations-production-release``, the Production release.
 
 The mechanism (markers, checks, writing) is in ``so_tagger.doc_blocks``.
 """
@@ -66,9 +66,10 @@ _DEMO_EXAMPLE = """\
       ...
 ```"""
 
-_DEPLOYED_VERSION = (
-    "Latest deployed version: **[{tag}]({url})**. `curl -s {api}/health` shows the version the "
-    "API actually serves."
+_PRODUCTION_RELEASE = (
+    "Production release: **[{tag}]({url})**, the latest published Release. Render serves it "
+    "once both services have been redeployed; `curl -s {api}/health` shows the version the API "
+    "actually serves."
 )
 
 
@@ -104,12 +105,12 @@ def release_renderers(
     except (KeyError, TypeError) as error:
         raise DocsError(f"The metrics file lacks what the docs need: {error}.") from error
 
-    def source(attributes: Mapping[str, str]) -> str:
+    def source_block(attributes: Mapping[str, str]) -> str:
         analysis = _analysis_version(attributes, paths.report)
         lines = [
-            f"**Reference Release: [{release_tag}]({release_url(release_tag)})**, commit "
+            f"**Figures from Release [{release_tag}]({release_url(release_tag)})**, commit "
             f"`{commit[:7] if commit else 'unknown'}`. Its Taggers were trained and evaluated "
-            f"on {data}. Every table and chart of this report comes from that Release.",
+            f"on {data}. The tables and charts of section 6 come from that Release.",
             "",
         ]
         if analysis == release_tag:
@@ -122,22 +123,22 @@ def release_renderers(
             ]
         return "\n".join(lines)
 
-    def text(template: str) -> Renderer:
+    def fixed_text(template: str) -> Renderer:
         content = template.format(tag=release_tag, url=release_url(release_tag), api=PUBLIC_API_URL)
         return lambda _: content
 
     return {
         paths.report: {
-            SOURCE_BLOCK: source,
+            SOURCE_BLOCK: source_block,
             TABLES_BLOCK: lambda _: tables,
             CHARTS_BLOCK: lambda _: charts,
         },
         paths.readme: {
-            "readme-suggest-example": text(_SUGGEST_EXAMPLE),
-            "readme-pinned-release": text(_PINNED_RELEASE_EXAMPLE),
-            "readme-demo-example": text(_DEMO_EXAMPLE),
+            "readme-suggest-example": fixed_text(_SUGGEST_EXAMPLE),
+            "readme-pinned-release": fixed_text(_PINNED_RELEASE_EXAMPLE),
+            "readme-demo-example": fixed_text(_DEMO_EXAMPLE),
         },
-        paths.operations: {"operations-deployed-version": text(_DEPLOYED_VERSION)},
+        paths.operations: {"operations-production-release": fixed_text(_PRODUCTION_RELEASE)},
     }
 
 

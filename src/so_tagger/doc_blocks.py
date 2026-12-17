@@ -6,12 +6,12 @@ A generated block is the text between two marker lines of a Markdown file::
     ...generated, rewritten on every run...
     <!-- report-tables:end -->
 
-``rewrite_documents`` replaces the inside of every block it is given a renderer for and leaves
+``render_documents`` renders the inside of every block it is given a renderer for and leaves
 everything else byte for byte, so the prose written by hand is never touched. A start marker may
 carry ``key=value`` attributes (``<!-- report-source:start analysis-checked-against=v1.0.0 -->``),
-values a human sets once by hand and that the renderer reads. Every file is checked before any
-is written: a missing, repeated or out-of-order marker fails, naming the file and the marker, and
-leaves every file as it was.
+values a human sets once by hand and that the renderer reads. Every file is checked before
+``write_documents`` writes any: a missing, repeated or out-of-order marker fails, naming the file
+and the marker, and leaves every file as it was.
 """
 
 import re
@@ -53,12 +53,13 @@ def rewrite_blocks(text: str, renderers: Mapping[str, Renderer], source: Path) -
     return text
 
 
-def rewrite_documents(documents: Mapping[Path, Mapping[str, Renderer]]) -> list[Path]:
-    """Rewrite the blocks of every document and return the files whose text changed.
+def render_documents(documents: Mapping[Path, Mapping[str, Renderer]]) -> dict[Path, str]:
+    """The new text of every document whose blocks render differently, keyed by path.
 
-    Nothing is written unless every document can be regenerated.
+    Reads every document and checks every marker, writing nothing: a ``DocsError`` here leaves
+    every file as it was.
     """
-    rewritten: dict[Path, str] = {}
+    rendered: dict[Path, str] = {}
     for path, renderers in documents.items():
         try:
             text = path.read_text(encoding="utf-8")
@@ -66,10 +67,14 @@ def rewrite_documents(documents: Mapping[Path, Mapping[str, Renderer]]) -> list[
             raise DocsError(f"No document at {path}.") from error
         new_text = rewrite_blocks(text, renderers, path)
         if new_text != text:
-            rewritten[path] = new_text
-    for path, text in rewritten.items():
+            rendered[path] = new_text
+    return rendered
+
+
+def write_documents(rendered: Mapping[Path, str]) -> None:
+    """Write the texts returned by ``render_documents``."""
+    for path, text in rendered.items():
         path.write_text(text, encoding="utf-8")
-    return list(rewritten)
 
 
 def _locate(text: str, name: str, source: Path) -> tuple[int, int, dict[str, str]]:

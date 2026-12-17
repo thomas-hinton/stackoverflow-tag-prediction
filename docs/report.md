@@ -4,11 +4,11 @@ This report compares the two Taggers of the project on the frozen test split, ju
 modelling and engineering choices, and states the limitations and next steps. Domain terms
 (Question, Title, Tag, Supported tag, Tagger, Suggestion, Score, Score cut-off) are used as
 defined in the [glossary](../GLOSSARY.md). The tables and charts of section 6 come from the
-reference Release below, trained by the CT workflow on GitHub-hosted runners; the prose quotes
+Release named below, trained by the CT workflow on GitHub-hosted runners; the prose quotes
 the Release it was checked against.
 
 <!-- report-source:start analysis-checked-against=v1.0.0 -->
-**Reference Release: [v1.3.0](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases/tag/v1.3.0)**, commit `c4bf8d1`. Its Taggers were trained and evaluated on 4,100 Questions with a Supported tag (2,870 train, 615 validation, 615 test) and 86 Supported tags. Every table and chart of this report comes from that Release.
+**Figures from Release [v1.3.0](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases/tag/v1.3.0)**, commit `c4bf8d1`. Its Taggers were trained and evaluated on 4,100 Questions with a Supported tag (2,870 train, 615 validation, 615 test) and 86 Supported tags. The tables and charts of section 6 come from that Release.
 
 > [!NOTE]
 > The hand-written analysis was last checked against Release v1.0.0, not v1.3.0: the figures it quotes may differ from the tables and charts.
@@ -201,7 +201,7 @@ climbs slowly.
 
 ## 6. Results
 
-The metrics tables below are generated from the two metrics files of the reference Release
+The metrics tables below are generated from the two metrics files of the Release named at the top
 (committed in [`docs/report-data/`](report-data/), one directory per Release) by
 `so-tagger docs`; see [Regenerating this report](#regenerating-this-report).
 
@@ -558,7 +558,7 @@ flowchart LR
 The tables and charts come from the metrics files of a Release, never from figures typed by
 hand. After a new Release `vX.Y.Z`, one command from the repository root regenerates them, with
 the other generated blocks of the documentation (the README's version examples and the
-operations guide's latest deployed version):
+operations guide's Production release):
 
 ```bash
 scripts/refresh_report.sh vX.Y.Z
@@ -573,7 +573,7 @@ unbalanced marker fails before any file is written.
 
 The prose is never rewritten. The start marker of the block at the top of this report,
 `<!-- report-source:start analysis-checked-against=vX.Y.Z -->`, names the Release the prose
-was last checked against; while it differs from the reference Release, the block shows a note
+was last checked against; while it differs from the Release the figures come from, the block shows a note
 saying so. After rereading sections 5 to 7 against the new tables, set it to the new Release by
 hand and run the command again. The qualitative comparison, the latency
 and the disagreements come from `scripts/compare_taggers.py`, run on the extracted Tagger

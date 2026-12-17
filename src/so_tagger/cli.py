@@ -41,7 +41,7 @@ from so_tagger.demo import (
     INSTALL_HINT,
     streamlit_command,
 )
-from so_tagger.doc_blocks import DocsError, rewrite_documents
+from so_tagger.doc_blocks import DocsError, render_documents, write_documents
 from so_tagger.domain import SuggestionList
 from so_tagger.evaluation import (
     EvaluationError,
@@ -687,7 +687,7 @@ def docs_command(
 
     Rewrites only the text between `<!-- NAME:start -->` and `<!-- NAME:end -->` lines: in the
     comparison report, where its figures come from, its tables and its charts; in the README,
-    the version examples; in the operations guide, the latest deployed version. Everything
+    the version examples; in the operations guide, the Production release. Everything
     outside the markers is left byte for byte, and a second run with the same input changes
     nothing. A missing or unbalanced marker fails, naming the file and the marker, before any
     file is written. With --charts (the default), also redraws the report's charts.
@@ -699,10 +699,11 @@ def docs_command(
     with _user_errors():
         check_release_tag(release_tag)
         metrics_files = [read_metrics_file(path) for path in metrics]
-        renderers = release_renderers(release_tag, metrics_files, paths, raw_questions)
-        changed = rewrite_documents(renderers)
+        documents = release_renderers(release_tag, metrics_files, paths, raw_questions)
+        changed = render_documents(documents)
         drawn = draw_report_charts(metrics_files, paths.charts_dir) if draw_report_charts else []
-    for path in renderers:
+        write_documents(changed)
+    for path in documents:
         typer.echo(f"{'Updated' if path in changed else 'Unchanged'}: {path}")
     for path in drawn:
         typer.echo(f"Chart written to {path}")
