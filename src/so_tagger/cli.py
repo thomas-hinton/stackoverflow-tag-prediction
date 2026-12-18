@@ -869,11 +869,16 @@ def suggest(
         bool, typer.Option("--json", help="Print the Suggestion list as JSON.")
     ] = False,
 ) -> None:
-    """Print the ranked Suggestion list for a Title, with the Score of each Tag."""
+    """Print the ranked Suggestion list for a Title at the Tuned cut-off, with each Score."""
     with _user_errors():
         loaded = load_tagger(tagger_dir or DEFAULT_TAGGERS_DIR / tagger, kind=tagger)
         suggestions = loaded.suggest(title)
-    typer.echo(_as_json(suggestions) if as_json else _as_table(suggestions))
+    if as_json:
+        typer.echo(_as_json(suggestions))
+    elif not suggestions:
+        typer.echo(f"No Tag reaches the Score cut-off ({loaded.score_cutoff:.3f}).")
+    else:
+        typer.echo(_as_table(suggestions))
 
 
 def _json_text(report: object) -> str:

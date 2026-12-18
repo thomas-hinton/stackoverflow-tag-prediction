@@ -78,7 +78,9 @@ A single JSON object:
 
 Conventions:
 
-- **Predicted Tags** are the Suggestion list at the tuned Score cut-off.
+- **Predicted Tags** are the Suggestion list at the Tuned cut-off, never empty: when no Top tag
+  reaches it, the best-ranked Top tag is counted, unlike in the API, which forces no Suggestion
+  ([ADR 0007](adr/0007-caller-chosen-score-cutoff-with-no-minimum.md)).
 - **Zero division counts as 0**, never as an error: a Tag that is never suggested has precision
   0, and a Tag with no true and no predicted example has F1 0 and still counts in `macro_f1`.
 - **P@k** = |top-k ∩ true| / k and **R@k** = |top-k ∩ true| / |true|, each averaged over

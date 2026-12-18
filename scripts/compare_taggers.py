@@ -49,7 +49,7 @@ ROUNDS = 3
 
 
 def suggestions_cell(suggestions: SuggestionList) -> str:
-    return "<br>".join(f"`{s.tag}` {s.score:.2f}" for s in suggestions)
+    return "<br>".join(f"`{s.tag}` {s.score:.2f}" for s in suggestions) or "_none_"
 
 
 def qualitative(linear: Tagger, transformer: Tagger) -> list[str]:

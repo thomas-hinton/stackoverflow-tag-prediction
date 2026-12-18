@@ -14,6 +14,18 @@ the demo image exists from v1.1.0, so for an older Release start the API alone w
 threads of the Transformer tagger. The service restarts unless stopped, and Docker marks it
 healthy once `GET /health` returns 200.
 
+Each `POST /suggest` writes one JSON line to the container's output, such as:
+
+```json
+{"event": "suggest", "tagger": "linear", "version": "v1.3.0", "title_length": 30, "score_cutoff": 0.3, "score_cutoff_origin": "chosen", "n_suggestions": 2, "latency_ms": 1.92}
+```
+
+`score_cutoff` is the Score cut-off applied and `score_cutoff_origin` says where it came from:
+`tuned` when the request chose none and the Tagger's Tuned cut-off applied, `chosen` when the
+request sent a `score_cutoff`. `n_suggestions` counts the Top tags that reached it, so `0`
+means an empty Suggestion list. A request for a Tagger that is not loaded logs `null` for the
+version, the Score cut-off and the number of Suggestions. Titles are only logged at debug level.
+
 Measured on an image built locally from the `v0.3.0` Tagger archives (Docker 29, WSL 2 on a
 laptop CPU), with the network disabled (`--network none`):
 
@@ -224,7 +236,19 @@ curl -s https://so-tagger-api.onrender.com/health
 ```
 
 The answer shows the Linear tagger loaded, with the Release's version, and the Transformer
-tagger not loaded.
+tagger not loaded. Then ask for Suggestions, at the Tuned cut-off and at a chosen Score cut-off:
+
+```bash
+curl -s -X POST https://so-tagger-api.onrender.com/suggest \
+  -H 'Content-Type: application/json' -d '{"title": "How do I parse JSON in Python?"}'
+curl -s -X POST https://so-tagger-api.onrender.com/suggest \
+  -H 'Content-Type: application/json' \
+  -d '{"title": "How do I parse JSON in Python?", "score_cutoff": 0.3}'
+```
+
+Each answer gives the `score_cutoff` it applied (the Linear tagger's Tuned cut-off for the
+first, `0.3` for the second), the `suggestions` that reach it and the other Top tags in
+`below_cutoff`: five Top tags in all.
 
 ### 5. Check the deployment
 
@@ -377,7 +401,7 @@ uv run --extra transformer so-tagger package --release-tag v0.3.0 --tagger trans
 
 The [CD workflow](../.github/workflows/cd.yml) builds the image of a Release, starts it, checks
 that `/health` answers 200 and lists both Taggers as loaded with the Release tag, and that
-`POST /suggest` returns at least one Suggestion from each Tagger, then pushes
+`POST /suggest` returns five Top tags and the Score cut-off it applied from each Tagger, then pushes
 `ghcr.io/thomas-hinton/stackoverflow-tag-prediction` with the tags `vX.Y.Z` and `latest`. A
 second job builds the [light image](#the-light-image) from the same Release's code with
 `TAGGERS=linear`, checks that `/health` answers 200 with the Linear tagger loaded at the

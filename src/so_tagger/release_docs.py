@@ -43,11 +43,13 @@ PUBLIC_API_URL = "https://so-tagger-api.onrender.com"
 
 _SUGGEST_EXAMPLE = """\
 ```json
-{{"tagger":"linear","version":"{tag}","suggestions":[{{"tag":"python","score":0.9997604176231566}},\
-{{"tag":"json","score":0.990281053219304}}]}}
+{{"tagger":"linear","version":"{tag}","score_cutoff":0.45,\
+"suggestions":[{{"tag":"python","score":0.999760417623193}},{{"tag":"json","score":0.9902810532193043}}],\
+"below_cutoff":[{{"tag":"xml","score":0.42527367169696006}},{{"tag":"html","score":0.16023247404925262}},\
+{{"tag":"iphone","score":0.10238565209620948}}]}}
 ```"""
-"""The answer of ``POST /suggest`` to the README's quickstart Title; the Scores are those of the
-Linear tagger, which is deterministic and gives the same ones from v1.2.0 to v1.3.0."""
+"""The answer of ``POST /suggest`` to the README's quickstart Title; the Tuned cut-off and the
+Scores are those of the v1.3.0 Linear tagger, which is deterministic."""
 
 _PINNED_RELEASE_EXAMPLE = """\
 ```bash
@@ -56,10 +58,11 @@ SO_TAGGER_IMAGE_TAG={tag} docker compose up   # pins Release {tag} instead of th
 
 _DEMO_EXAMPLE = """\
 ```text
-=== POST /suggest with the linear tagger: "How do I parse JSON in Python?"
+=== POST /suggest with the linear tagger at its Tuned cut-off: "How do I parse JSON in Python?"
 {{
   "tagger": "linear",
   "version": "{tag}",
+  "score_cutoff": 0.45,
   "suggestions": [
     {{
       "tag": "python",
