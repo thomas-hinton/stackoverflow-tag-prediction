@@ -182,8 +182,8 @@ class SuggestResponse(BaseModel):
             tagger=tagger.kind,  # type: ignore[arg-type]  # validated against TaggerKind
             version=tagger.metadata.version,
             score_cutoff=answer.score_cutoff,
-            suggestions=_models(answer.suggestions),
-            below_cutoff=_models(answer.below_cutoff),
+            suggestions=_top_tag_models(answer.suggestions),
+            below_cutoff=_top_tag_models(answer.below_cutoff),
         )
 
 
@@ -316,7 +316,7 @@ def _tagger_status(tagger: Tagger | None) -> TaggerStatus:
     )
 
 
-def _models(suggestions: tuple[Suggestion, ...]) -> list[SuggestionModel]:
+def _top_tag_models(suggestions: tuple[Suggestion, ...]) -> list[SuggestionModel]:
     return [SuggestionModel(tag=s.tag, score=s.score) for s in suggestions]
 
 
@@ -330,7 +330,8 @@ def _log_request(
     """One structured line per request, with the latency of the Tagger that answered.
 
     It records the Score cut-off applied and whether it was the Tuned cut-off or the caller's
-    choice; a Tagger that is not loaded applies none, so only a chosen one is recorded then.
+    choice. A Tagger that is not loaded applies none: a chosen Score cut-off is still recorded,
+    otherwise both fields are null.
     The Title itself is only logged at debug level.
     """
     fields = {
@@ -339,7 +340,13 @@ def _log_request(
         "version": version,
         "title_length": len(request.title),
         "score_cutoff": request.score_cutoff if score_cutoff is None else score_cutoff,
-        "score_cutoff_origin": "tuned" if request.score_cutoff is None else "chosen",
+        "score_cutoff_origin": (
+            "chosen"
+            if request.score_cutoff is not None
+            else "tuned"
+            if score_cutoff is not None
+            else None
+        ),
         "n_suggestions": n_suggestions,
         "latency_ms": round((time.perf_counter() - start) * 1000, 2),
     }

@@ -209,12 +209,17 @@ def test_an_unknown_tagger_is_rejected_with_the_valid_names(client: TestClient) 
 
 @pytest.mark.parametrize("extra", [{}, {"score_cutoff": 0.5}], ids=["tuned", "chosen"])
 def test_a_known_but_unloaded_tagger_is_unavailable(
-    client: TestClient, extra: dict[str, Any]
+    client: TestClient, extra: dict[str, Any], caplog: pytest.LogCaptureFixture
 ) -> None:
     payload = {"title": TITLE, "tagger": "transformer", **extra}
-    body = suggest(client, payload, expected_status=503)
+    with caplog.at_level(logging.INFO, logger="so_tagger.api"):
+        body = suggest(client, payload, expected_status=503)
 
     assert body["detail"] == "The transformer Tagger is not loaded on this server."
+    line = json.loads(caplog.records[-1].getMessage())
+    assert line["score_cutoff"] == extra.get("score_cutoff")
+    assert line["score_cutoff_origin"] == ("chosen" if extra else None)
+    assert line["n_suggestions"] is None
 
 
 def test_the_transformer_tagger_answers_when_asked(

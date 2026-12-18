@@ -14,11 +14,10 @@ TOP_TAGS = 5
 """Number of Top tags, hence the most Suggestions a Title can get."""
 
 
-def check_score_cutoff(score_cutoff: float) -> float:
-    """Return ``score_cutoff`` if it lies in [0, 1], else raise ``ValueError``."""
+def check_score_cutoff(score_cutoff: float) -> None:
+    """Raise ``ValueError`` unless ``score_cutoff`` lies in [0, 1]."""
     if math.isnan(score_cutoff) or not 0.0 <= score_cutoff <= 1.0:
         raise ValueError(f"The Score cut-off must be in [0, 1], got {score_cutoff}.")
-    return score_cutoff
 
 
 def apply_suggestion_policy(scores: Mapping[str, float], score_cutoff: float) -> TopTags:
