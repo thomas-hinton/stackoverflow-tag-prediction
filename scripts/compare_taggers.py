@@ -2,6 +2,9 @@
 
 Prints Markdown for ``docs/report.md``:
 
+Suggestion lists are those evaluation counts: each Tagger at its Tuned cut-off, with at least one
+Suggestion per Title, so they match the metrics.
+
 1. the qualitative comparison: both Suggestion lists, with Scores, for hand-picked Titles;
 2. inference latency per Title, for each Tagger, with the method used;
 3. disagreements on the test split: how often the Suggestion lists differ and by how many Tags,
@@ -28,6 +31,7 @@ from pathlib import Path
 
 from so_tagger.dataset import read_questions
 from so_tagger.domain import Question, SuggestionList
+from so_tagger.evaluation import evaluated_suggestions
 from so_tagger.taggers import Tagger, load_tagger
 
 TITLES = (
@@ -59,8 +63,8 @@ def qualitative(linear: Tagger, transformer: Tagger) -> list[str]:
     ]
     for title in TITLES:
         lines.append(
-            f"| {title} | {suggestions_cell(linear.suggest(title))} "
-            f"| {suggestions_cell(transformer.suggest(title))} |"
+            f"| {title} | {suggestions_cell(evaluated_suggestions(linear.suggest(title)))} "
+            f"| {suggestions_cell(evaluated_suggestions(transformer.suggest(title)))} |"
         )
     return lines
 
@@ -89,8 +93,8 @@ def disagreements(linear: Tagger, transformer: Tagger, questions: list[Question]
     only_transformer: list[str] = []
     for question in questions:
         true_tags = set(question.tags) & set(linear.supported_tags)
-        linear_list = linear.suggest(question.title)
-        transformer_list = transformer.suggest(question.title)
+        linear_list = evaluated_suggestions(linear.suggest(question.title))
+        transformer_list = evaluated_suggestions(transformer.suggest(question.title))
         linear_tags = {s.tag for s in linear_list}
         transformer_tags = {s.tag for s in transformer_list}
         if linear_tags != transformer_tags:

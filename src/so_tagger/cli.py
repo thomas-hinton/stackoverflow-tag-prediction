@@ -13,7 +13,7 @@ import typer
 import uvicorn
 
 from so_tagger import __version__
-from so_tagger.api import create_app, load_taggers
+from so_tagger.api import SuggestResponse, create_app, load_taggers
 from so_tagger.collection import (
     API_URL,
     KEYLESS_QUOTA,
@@ -42,7 +42,7 @@ from so_tagger.demo import (
     streamlit_command,
 )
 from so_tagger.doc_blocks import DocsError, render_documents, write_documents
-from so_tagger.domain import SuggestionList
+from so_tagger.domain import TopTags
 from so_tagger.evaluation import (
     EvaluationError,
     current_git_commit,
@@ -865,15 +865,30 @@ def suggest(
         Path | None,
         typer.Option(help="Tagger directory written by `train`. Defaults to artifacts/<tagger>."),
     ] = None,
+    score_cutoff: Annotated[
+        float | None,
+        typer.Option(
+            min=0.0,
+            max=1.0,
+            help=(
+                "Minimum Score a Top tag needs to be a Suggestion, in [0, 1]. "
+                "Defaults to the Tagger's Tuned cut-off."
+            ),
+        ),
+    ] = None,
     as_json: Annotated[
-        bool, typer.Option("--json", help="Print the Suggestion list as JSON.")
+        bool,
+        typer.Option("--json", help="Print the answer as JSON, with the fields of the API."),
     ] = False,
 ) -> None:
-    """Print the ranked Suggestion list for a Title, with the Score of each Tag."""
+    """Print the Top tags of a Title with their Scores, and which of them are Suggestions."""
     with _user_errors():
         loaded = load_tagger(tagger_dir or DEFAULT_TAGGERS_DIR / tagger, kind=tagger)
-        suggestions = loaded.suggest(title)
-    typer.echo(_as_json(suggestions) if as_json else _as_table(suggestions))
+        answer = loaded.suggest(title, score_cutoff)
+    if as_json:
+        typer.echo(SuggestResponse.of(loaded, answer).model_dump_json(indent=2))
+    else:
+        typer.echo(_as_table(answer, chosen=score_cutoff is not None))
 
 
 def _json_text(report: object) -> str:
@@ -885,12 +900,13 @@ def _write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _as_json(suggestions: SuggestionList) -> str:
-    return json.dumps([{"tag": s.tag, "score": s.score} for s in suggestions], indent=2)
-
-
-def _as_table(suggestions: SuggestionList) -> str:
-    width = max(len("Tag"), *(len(s.tag) for s in suggestions))
-    rows = [f"{'Tag':<{width}}  Score"]
-    rows += [f"{s.tag:<{width}}  {s.score:.3f}" for s in suggestions]
+def _as_table(answer: TopTags, *, chosen: bool) -> str:
+    """The Score cut-off applied, then one row per Top tag saying whether it is a Suggestion."""
+    width = max(len("Tag"), *(len(s.tag) for s in answer.top_tags))
+    rows = [
+        f"Score cut-off {answer.score_cutoff:g} ({'chosen' if chosen else 'tuned'})",
+        f"{'Tag':<{width}}  Score  Suggestion",
+    ]
+    rows += [f"{s.tag:<{width}}  {s.score:.3f}  yes" for s in answer.suggestions]
+    rows += [f"{s.tag:<{width}}  {s.score:.3f}  no" for s in answer.below_cutoff]
     return "\n".join(rows)

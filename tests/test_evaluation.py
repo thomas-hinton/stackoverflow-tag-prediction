@@ -11,6 +11,7 @@ from so_tagger.evaluation import (
     EvaluationError,
     TagMetrics,
     compute_metrics,
+    evaluated_suggestions,
     score_ranks,
     suggestion_matrix,
     true_tag_matrix,
@@ -78,8 +79,9 @@ def test_batch_suggestions_match_the_suggestion_policy(cutoff: float) -> None:
     predicted = suggestion_matrix(scores, tags, cutoff)
 
     for row, suggested in zip(scores, predicted, strict=True):
-        policy = apply_suggestion_policy(dict(zip(tags, row.tolist(), strict=True)), cutoff)
-        assert {tags[i] for i in np.flatnonzero(suggested)} == {s.tag for s in policy}
+        top_tags = apply_suggestion_policy(dict(zip(tags, row.tolist(), strict=True)), cutoff)
+        evaluated = {s.tag for s in evaluated_suggestions(top_tags)}
+        assert {tags[i] for i in np.flatnonzero(suggested)} == evaluated
 
 
 def test_true_tags_ignore_unsupported_tags_and_reject_questions_without_any() -> None:
@@ -96,7 +98,10 @@ def _independent_best_cutoff(
     """Brute force over the grid with the scalar Suggestion policy and set arithmetic."""
     best_cutoff, best_f1 = 0.0, -1.0
     for cutoff in SCORE_CUTOFF_GRID:
-        predicted = [{s.tag for s in apply_suggestion_policy(row, cutoff)} for row in scores]
+        predicted = [
+            {s.tag for s in evaluated_suggestions(apply_suggestion_policy(row, cutoff))}
+            for row in scores
+        ]
         hits = sum(len(p & t) for p, t in zip(predicted, true, strict=True))
         total = sum(len(p) for p in predicted) + sum(len(t) for t in true)
         f1 = 2 * hits / total

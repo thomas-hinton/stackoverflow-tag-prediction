@@ -17,9 +17,14 @@ from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from so_tagger import __version__
-from so_tagger.api import MAX_TITLE_LENGTH, TaggerKind, create_app, load_taggers
+from so_tagger.api import (
+    MAX_TITLE_LENGTH,
+    SuggestRequest,
+    TaggerKind,
+    create_app,
+    load_taggers,
+)
 from so_tagger.cli import app as cli_app
-from so_tagger.suggestion_policy import MAX_SUGGESTIONS, MIN_SUGGESTIONS
 from so_tagger.taggers import TAGGER_KINDS, Tagger, TaggerError
 from tests.conftest import FIXTURE_SUPPORTED_TAGS, RELEASE_TAG
 
@@ -60,15 +65,20 @@ def error_messages(body: Any) -> str:
 
 
 def assert_valid_suggestion_list(body: Any) -> None:
-    assert set(body) == {"tagger", "version", "suggestions"}
-    suggestions = body["suggestions"]
-    assert MIN_SUGGESTIONS <= len(suggestions) <= MAX_SUGGESTIONS
-    for suggestion in suggestions:
-        assert set(suggestion) == {"tag", "score"}
-        assert suggestion["tag"] in FIXTURE_SUPPORTED_TAGS
-        assert 0.0 <= suggestion["score"] <= 1.0
-    scores = [suggestion["score"] for suggestion in suggestions]
-    assert scores == sorted(scores, reverse=True)
+    """The Top tags, split at the Score cut-off the answer echoes."""
+    assert set(body) == {"tagger", "version", "score_cutoff", "suggestions", "below_cutoff"}
+    cutoff = body["score_cutoff"]
+    top_tags = body["suggestions"] + body["below_cutoff"]
+    # Five Top tags, or every Supported tag: the fixture Taggers support only four.
+    assert sorted(t["tag"] for t in top_tags) == sorted(FIXTURE_SUPPORTED_TAGS)
+    for top_tag in top_tags:
+        assert set(top_tag) == {"tag", "score"}
+        assert 0.0 <= top_tag["score"] <= 1.0
+    assert all(s["score"] >= cutoff for s in body["suggestions"])
+    assert all(t["score"] < cutoff for t in body["below_cutoff"])
+    for ranked in (body["suggestions"], body["below_cutoff"]):
+        keys = [(-t["score"], t["tag"]) for t in ranked]
+        assert keys == sorted(keys)
 
 
 def test_without_a_tagger_the_linear_tagger_answers(client: TestClient) -> None:
@@ -86,24 +96,86 @@ def test_the_linear_tagger_can_be_asked_explicitly(client: TestClient) -> None:
     assert_valid_suggestion_list(body)
 
 
-def test_suggestions_are_the_taggers_suggestion_list(
+def test_without_a_score_cutoff_the_tuned_cutoff_splits_the_top_tags(
     client: TestClient, linear_tagger: Tagger
 ) -> None:
     body = suggest(client, {"title": TITLE})
 
-    expected = [{"tag": s.tag, "score": s.score} for s in linear_tagger.suggest(TITLE)]
-    assert body["suggestions"] == expected
+    expected = linear_tagger.suggest(TITLE)
+    assert body["score_cutoff"] == linear_tagger.score_cutoff
+    assert body["suggestions"] == [{"tag": s.tag, "score": s.score} for s in expected.suggestions]
+    assert body["below_cutoff"] == [{"tag": s.tag, "score": s.score} for s in expected.below_cutoff]
+
+
+# The fixture Linear tagger scores this Title python 0.944, sql 0.075, javascript 0.061 and
+# css 0.046, with a Tuned cut-off of 0.49.
+@pytest.mark.parametrize(
+    ("score_cutoff", "suggested", "below"),
+    [
+        (0.8, ["python"], ["sql", "javascript", "css"]),
+        (0.05, ["python", "sql", "javascript"], ["css"]),
+    ],
+)
+def test_a_chosen_score_cutoff_splits_the_top_tags_at_that_cutoff(
+    client: TestClient, score_cutoff: float, suggested: list[str], below: list[str]
+) -> None:
+    body = suggest(client, {"title": TITLE, "score_cutoff": score_cutoff})
+
+    assert body["score_cutoff"] == score_cutoff
+    assert [s["tag"] for s in body["suggestions"]] == suggested
+    assert [t["tag"] for t in body["below_cutoff"]] == below
+    assert_valid_suggestion_list(body)
+
+
+def test_a_null_score_cutoff_is_the_tuned_cutoff(client: TestClient) -> None:
+    assert suggest(client, {"title": TITLE, "score_cutoff": None}) == suggest(
+        client, {"title": TITLE}
+    )
+
+
+def test_a_score_cutoff_of_zero_suggests_every_top_tag(client: TestClient) -> None:
+    body = suggest(client, {"title": TITLE, "score_cutoff": 0})
+
+    assert len(body["suggestions"]) == len(FIXTURE_SUPPORTED_TAGS)
+    assert body["below_cutoff"] == []
+    assert_valid_suggestion_list(body)
+
+
+def test_a_score_cutoff_above_every_score_suggests_nothing(client: TestClient) -> None:
+    body = suggest(client, {"title": OFF_TOPIC_TITLE, "score_cutoff": 1})
+
+    assert body["score_cutoff"] == 1.0
+    assert body["suggestions"] == []
+    assert len(body["below_cutoff"]) == len(FIXTURE_SUPPORTED_TAGS)
+    assert_valid_suggestion_list(body)
+
+
+@pytest.mark.parametrize(
+    ("score_cutoff", "reason"),
+    [
+        (-0.1, "greater than or equal to 0"),
+        (1.1, "less than or equal to 1"),
+        ("high", "valid number"),
+        ("0.5", "valid number"),
+        (True, "valid number"),
+    ],
+    ids=["negative", "above-one", "word", "numeric-string", "boolean"],
+)
+def test_a_score_cutoff_out_of_range_or_not_a_number_is_rejected(
+    client: TestClient, score_cutoff: Any, reason: str
+) -> None:
+    body = suggest(client, {"title": TITLE, "score_cutoff": score_cutoff}, expected_status=422)
+
+    assert reason in error_messages(body)
+    assert body["detail"][0]["loc"] == ["body", "score_cutoff"]
 
 
 def test_the_title_is_stripped_before_scoring(client: TestClient) -> None:
     assert suggest(client, {"title": f"  \t{TITLE}\n "}) == suggest(client, {"title": TITLE})
 
 
-def test_an_off_topic_title_still_gets_the_guaranteed_minimum(client: TestClient) -> None:
-    body = suggest(client, {"title": OFF_TOPIC_TITLE})
-
-    assert len(body["suggestions"]) >= MIN_SUGGESTIONS
-    assert_valid_suggestion_list(body)
+def test_an_off_topic_title_still_gets_its_top_tags(client: TestClient) -> None:
+    assert_valid_suggestion_list(suggest(client, {"title": OFF_TOPIC_TITLE}))
 
 
 @pytest.mark.parametrize("title", ["", "   \t\n "], ids=["empty", "whitespace-only"])
@@ -135,8 +207,12 @@ def test_an_unknown_tagger_is_rejected_with_the_valid_names(client: TestClient) 
         assert f"'{kind}'" in message
 
 
-def test_a_known_but_unloaded_tagger_is_unavailable(client: TestClient) -> None:
-    body = suggest(client, {"title": TITLE, "tagger": "transformer"}, expected_status=503)
+@pytest.mark.parametrize("extra", [{}, {"score_cutoff": 0.5}], ids=["tuned", "chosen"])
+def test_a_known_but_unloaded_tagger_is_unavailable(
+    client: TestClient, extra: dict[str, Any]
+) -> None:
+    payload = {"title": TITLE, "tagger": "transformer", **extra}
+    body = suggest(client, payload, expected_status=503)
 
     assert body["detail"] == "The transformer Tagger is not loaded on this server."
 
@@ -150,8 +226,10 @@ def test_the_transformer_tagger_answers_when_asked(
     assert body["version"] == RELEASE_TAG
     assert_valid_suggestion_list(body)
     expected = transformer_tagger.suggest(TITLE)
-    assert [s["tag"] for s in body["suggestions"]] == [s.tag for s in expected]
-    assert [s["score"] for s in body["suggestions"]] == pytest.approx([s.score for s in expected])
+    assert body["score_cutoff"] == transformer_tagger.score_cutoff
+    top_tags = body["suggestions"] + body["below_cutoff"]
+    assert [s["tag"] for s in top_tags] == [s.tag for s in expected.top_tags]
+    assert [s["score"] for s in top_tags] == pytest.approx([s.score for s in expected.top_tags])
 
 
 def test_with_both_taggers_loaded_the_default_is_still_linear(
@@ -272,6 +350,16 @@ def test_the_openapi_schema_documents_the_contract(client: TestClient) -> None:
     assert request["examples"]
     assert request["properties"]["title"]["maxLength"] == MAX_TITLE_LENGTH
     assert request["properties"]["tagger"]["enum"] == list(TAGGER_KINDS)
+    number = request["properties"]["score_cutoff"]["anyOf"][0]
+    assert (number["minimum"], number["maximum"]) == (0, 1)
+    examples = schema["paths"]["/suggest"]["post"]["requestBody"]["content"]["application/json"][
+        "examples"
+    ]
+    asked = [example["value"] for example in examples.values()]
+    assert {value.get("tagger") for value in asked} == set(TAGGER_KINDS)
+    assert any("score_cutoff" in value for value in asked)
+    for value in asked:
+        SuggestRequest.model_validate(value)
     for name in ("SuggestRequest", "SuggestResponse", "SuggestionModel", "HealthResponse"):
         for field in components[name]["properties"].values():
             assert field.get("description"), (name, field)
@@ -292,8 +380,25 @@ def test_one_log_line_per_request_without_the_title_at_info_level(
     assert fields["event"] == "suggest"
     assert fields["tagger"] == "linear"
     assert fields["title_length"] == len(secret_title)
+    assert fields["score_cutoff"] == body["score_cutoff"]
+    assert fields["score_cutoff_origin"] == "tuned"
     assert fields["n_suggestions"] == len(body["suggestions"])
     assert fields["latency_ms"] >= 0
+
+
+def test_the_log_line_records_a_chosen_score_cutoff_and_the_number_of_suggestions(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO, logger="so_tagger.api"):
+        suggest(client, {"title": TITLE, "score_cutoff": 0})
+        suggest(client, {"title": TITLE, "score_cutoff": 1})
+
+    lines = [json.loads(r.getMessage()) for r in caplog.records if r.name == "so_tagger.api"]
+    assert [(line["score_cutoff"], line["score_cutoff_origin"]) for line in lines] == [
+        (0.0, "chosen"),
+        (1.0, "chosen"),
+    ]
+    assert [line["n_suggestions"] for line in lines] == [len(FIXTURE_SUPPORTED_TAGS), 0]
 
 
 def test_a_registry_with_a_tagger_under_another_kind_is_refused(linear_tagger: Tagger) -> None:

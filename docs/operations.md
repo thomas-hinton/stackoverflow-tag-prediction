@@ -237,6 +237,19 @@ Open the demo's URL (such as `https://so-tagger-demo.onrender.com`):
 3. Pick **Both**: the Linear tagger still answers, and the Transformer tagger column says
    "The Transformer tagger is not available on this deployment.", since the light image does
    not serve it.
+4. Ask the API directly, at a chosen Score cut-off:
+
+   ```bash
+   curl -s -X POST https://so-tagger-api.onrender.com/suggest \
+     -H 'Content-Type: application/json' \
+     -d '{"title": "How do I parse JSON in Python?", "score_cutoff": 0.8}'
+   ```
+
+   The answer echoes `"score_cutoff": 0.8` and lists the five Top tags: those scored 0.8 or
+   more in `suggestions`, the others in `below_cutoff`. Without `score_cutoff` it applies the
+   Linear tagger's Tuned cut-off and echoes it. In the **Logs**, the request's JSON line records
+   the `score_cutoff` applied, its `score_cutoff_origin` (`tuned` or `chosen`) and
+   `n_suggestions`.
 
 ### 6. Free-plan behaviour
 
@@ -377,7 +390,7 @@ uv run --extra transformer so-tagger package --release-tag v0.3.0 --tagger trans
 
 The [CD workflow](../.github/workflows/cd.yml) builds the image of a Release, starts it, checks
 that `/health` answers 200 and lists both Taggers as loaded with the Release tag, and that
-`POST /suggest` returns at least one Suggestion from each Tagger, then pushes
+`POST /suggest` returns the five Top tags of a Title from each Tagger, then pushes
 `ghcr.io/thomas-hinton/stackoverflow-tag-prediction` with the tags `vX.Y.Z` and `latest`. A
 second job builds the [light image](#the-light-image) from the same Release's code with
 `TAGGERS=linear`, checks that `/health` answers 200 with the Linear tagger loaded at the

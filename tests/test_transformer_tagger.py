@@ -181,4 +181,4 @@ def test_the_full_distilbert_checkpoint_fine_tunes_on_the_fixture_dataset(
     tagger = train_tagger("transformer", dataset_split.train, dataset_split.validation, config)
 
     assert tagger.metadata.training_details["max_length"] <= 64
-    assert 1 <= len(tagger.suggest(TITLES[0])) <= 5
+    assert len(tagger.suggest(TITLES[0]).top_tags) == min(5, len(tagger.supported_tags))

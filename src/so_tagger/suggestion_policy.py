@@ -1,38 +1,35 @@
-"""The Suggestion policy: how per-Tag Scores become a Suggestion list.
+"""The Suggestion policy: how per-Tag Scores become Top tags and a Suggestion list.
 
-It is a pure function with no knowledge of any model, shared by every Tagger.
+It is a pure function with no knowledge of any model, shared by every Tagger. It never forces a
+Suggestion: when no Top tag reaches the Score cut-off, the Suggestion list is empty. Evaluation
+adds its own rule on top, at least one Suggestion per Title (``so_tagger.evaluation``).
 """
 
+import math
 from collections.abc import Mapping
 
-from so_tagger.domain import Suggestion, SuggestionList
+from so_tagger.domain import Suggestion, TopTags
 
-MIN_SUGGESTIONS = 1
-MAX_SUGGESTIONS = 5
+TOP_TAGS = 5
+"""Number of Top tags, hence the most Suggestions a Title can get."""
 
 
-def apply_suggestion_policy(
-    scores: Mapping[str, float],
-    score_cutoff: float,
-    *,
-    min_suggestions: int = MIN_SUGGESTIONS,
-    max_suggestions: int = MAX_SUGGESTIONS,
-) -> SuggestionList:
-    """Rank Tags by descending Score and keep those whose Score reaches the cut-off.
+def check_score_cutoff(score_cutoff: float) -> float:
+    """Return ``score_cutoff`` if it lies in [0, 1], else raise ``ValueError``."""
+    if math.isnan(score_cutoff) or not 0.0 <= score_cutoff <= 1.0:
+        raise ValueError(f"The Score cut-off must be in [0, 1], got {score_cutoff}.")
+    return score_cutoff
 
-    Ties are broken by Tag name so the result is deterministic. If fewer than
-    ``min_suggestions`` Tags pass the cut-off, the best-ranked Tags fill the list up to that
-    minimum. The list is truncated to ``max_suggestions``.
+
+def apply_suggestion_policy(scores: Mapping[str, float], score_cutoff: float) -> TopTags:
+    """Rank Tags by descending Score, keep the five best and suggest those reaching the cut-off.
+
+    Ties are broken by Tag name so the result is deterministic.
     """
     if not scores:
         raise ValueError("The Suggestion policy needs Scores for at least one Tag.")
-    if not 1 <= min_suggestions <= max_suggestions:
-        raise ValueError(
-            f"Expected 1 <= min_suggestions <= max_suggestions, "
-            f"got {min_suggestions} and {max_suggestions}."
-        )
-
-    ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))
-    passing = sum(1 for _, score in ranked if score >= score_cutoff)
-    kept = min(max(passing, min_suggestions), max_suggestions)
-    return tuple(Suggestion(tag, float(score)) for tag, score in ranked[:kept])
+    check_score_cutoff(score_cutoff)
+    ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))[:TOP_TAGS]
+    top = tuple(Suggestion(tag, float(score)) for tag, score in ranked)
+    passing = sum(1 for suggestion in top if suggestion.score >= score_cutoff)
+    return TopTags(score_cutoff=score_cutoff, suggestions=top[:passing], below_cutoff=top[passing:])

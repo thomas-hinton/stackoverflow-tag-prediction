@@ -6,13 +6,16 @@
 #   scripts/demo_api.sh [BASE_URL]    # BASE_URL defaults to http://127.0.0.1:8000
 #
 # Prints GET /health, then POST /suggest with the Linear tagger and the Transformer tagger for
-# three example Titles (clear, ambiguous, off-topic), each call headed by one line and its JSON
-# indented. A Tagger that is not loaded gets one "not loaded" line and the demo carries on.
+# three example Titles (clear, ambiguous, off-topic) at the Tagger's Tuned cut-off, then for the
+# clear Title at a chosen Score cut-off, each call headed by one line and its JSON indented. A
+# Tagger that is not loaded gets one "not loaded" line and the demo carries on.
 # Needs only curl and Python 3 (standard library).
 set -euo pipefail
 
 base_url="${1:-http://127.0.0.1:8000}"
 base_url="${base_url%/}"
+
+chosen_cutoff=0.8 # the Score cut-off of the last request to each Tagger
 
 titles=(
   "How do I parse JSON in Python?"            # clear: a technology is named
@@ -77,21 +80,40 @@ if [[ "${status}" == 503 ]]; then
   echo "GET /health answered 503: the linear tagger is not loaded on this server."
 fi
 
+# suggest TAGGER TITLE [SCORE_CUTOFF]: asks POST /suggest and prints the answer under a heading.
+# Without a Score cut-off the Tagger applies its Tuned cut-off.
+suggest() {
+  local at=""
+  if [[ $# -ge 3 ]]; then
+    at=" at Score cut-off $3"
+  fi
+  heading "POST /suggest with the $1 tagger${at}: \"$2\""
+  local request
+  request="$(python3 -c '
+import json, sys
+body = {"title": sys.argv[1], "tagger": sys.argv[2]}
+if len(sys.argv) > 3:
+    body["score_cutoff"] = float(sys.argv[3])
+print(json.dumps(body))
+' "$2" "$1" "${@:3}")"
+  local status
+  status="$(call POST /suggest "${request}")"
+  case "${status}" in
+    200) print_body ;;
+    # The API answers 503 for a Tagger that is not loaded.
+    503) echo "The $1 tagger is not loaded on this server (503)." ;;
+    # Not expected with the built-in Titles: show the status and the body as is.
+    *)
+      echo "Unexpected HTTP ${status}; response body:"
+      cat "${body_file}"
+      echo
+      ;;
+  esac
+}
+
 for tagger in linear transformer; do
   for title in "${titles[@]}"; do
-    heading "POST /suggest with the ${tagger} tagger: \"${title}\""
-    request="$(python3 -c 'import json, sys; print(json.dumps({"title": sys.argv[1], "tagger": sys.argv[2]}))' "${title}" "${tagger}")"
-    status="$(call POST /suggest "${request}")"
-    case "${status}" in
-      200) print_body ;;
-      # The API answers 503 for a Tagger that is not loaded.
-      503) echo "The ${tagger} tagger is not loaded on this server (503)." ;;
-      # Not expected with the built-in Titles: show the status and the body as is.
-      *)
-        echo "Unexpected HTTP ${status}; response body:"
-        cat "${body_file}"
-        echo
-        ;;
-    esac
+    suggest "${tagger}" "${title}"
   done
+  suggest "${tagger}" "${titles[0]}" "${chosen_cutoff}"
 done

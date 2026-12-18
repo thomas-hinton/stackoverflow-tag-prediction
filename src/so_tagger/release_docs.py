@@ -43,11 +43,13 @@ PUBLIC_API_URL = "https://so-tagger-api.onrender.com"
 
 _SUGGEST_EXAMPLE = """\
 ```json
-{{"tagger":"linear","version":"{tag}","suggestions":[{{"tag":"python","score":0.9997604176231566}},\
-{{"tag":"json","score":0.990281053219304}}]}}
+{{"tagger":"linear","version":"{tag}","score_cutoff":0.45,\
+"suggestions":[{{"tag":"python","score":0.999760417623193}},{{"tag":"json","score":0.9902810532193043}}],\
+"below_cutoff":[{{"tag":"xml","score":0.42527367169696006}},{{"tag":"html","score":0.16023247404925262}},\
+{{"tag":"iphone","score":0.10238565209620948}}]}}
 ```"""
-"""The answer of ``POST /suggest`` to the README's quickstart Title; the Scores are those of the
-Linear tagger, which is deterministic and gives the same ones from v1.2.0 to v1.3.0."""
+"""The answer of ``POST /suggest`` to the README's quickstart Title: the Top tags and Tuned cut-off
+of the Linear tagger of v1.3.0, which is deterministic."""
 
 _PINNED_RELEASE_EXAMPLE = """\
 ```bash
@@ -60,6 +62,7 @@ _DEMO_EXAMPLE = """\
 {{
   "tagger": "linear",
   "version": "{tag}",
+  "score_cutoff": 0.45,
   "suggestions": [
     {{
       "tag": "python",

@@ -165,34 +165,83 @@ def train(
     return tagger_dir
 
 
-def test_train_then_suggest_prints_a_ranked_suggestion_table(
+def test_train_then_suggest_prints_the_top_tags_at_the_tuned_cutoff(
     tmp_path: Path, fixture_config: Path
 ) -> None:
     tagger_dir = train(tmp_path, fixture_config)
+    tuned = json.loads((tagger_dir / "metadata.json").read_text(encoding="utf-8"))["score_cutoff"]
 
     result = invoke("suggest", "How do I parse JSON in Python?", "--tagger-dir", tagger_dir)
 
     lines = result.output.strip().splitlines()
-    assert lines[0].split() == ["Tag", "Score"]
-    first_tag, first_score = lines[1].split()
-    assert first_tag == "python"
-    assert 0.0 <= float(first_score) <= 1.0
+    assert lines[0] == f"Score cut-off {tuned:g} (tuned)"
+    assert lines[1].split() == ["Tag", "Score", "Suggestion"]
+    rows = [line.split() for line in lines[2:]]
+    assert sorted(tag for tag, _, _ in rows) == sorted(FIXTURE_SUPPORTED_TAGS)
+    assert rows[0][0] == "python"
+    for _, score, suggested in rows:
+        assert suggested == ("yes" if float(score) >= tuned else "no")
 
 
-def test_suggest_json_prints_valid_suggestions(tmp_path: Path, fixture_config: Path) -> None:
+def test_suggest_with_a_chosen_score_cutoff_marks_which_top_tags_are_suggestions(
+    tmp_path: Path, fixture_config: Path
+) -> None:
     tagger_dir = train(tmp_path, fixture_config)
 
     result = invoke(
-        "suggest", "Hello, how are you?", "--tagger", "linear", "--tagger-dir", tagger_dir, "--json"
+        "suggest",
+        "How do I parse JSON in Python?",
+        "--tagger-dir",
+        tagger_dir,
+        "--score-cutoff",
+        "0.8",
     )
 
-    suggestions = json.loads(result.output)
-    assert 1 <= len(suggestions) <= 5
-    scores = [suggestion["score"] for suggestion in suggestions]
+    lines = result.output.strip().splitlines()
+    assert lines[0] == "Score cut-off 0.8 (chosen)"
+    # The fixture Linear tagger scores python 0.944 and every other Tag under 0.1.
+    assert [line.split()[2] for line in lines[2:]] == ["yes", "no", "no", "no"]
+    assert lines[2].split()[0] == "python"
+
+
+def test_suggest_json_prints_the_fields_of_the_api(tmp_path: Path, fixture_config: Path) -> None:
+    tagger_dir = train(tmp_path, fixture_config)
+
+    result = invoke(
+        "suggest",
+        "Hello, how are you?",
+        "--tagger",
+        "linear",
+        "--tagger-dir",
+        tagger_dir,
+        "--score-cutoff",
+        "1",
+        "--json",
+    )
+
+    answer = json.loads(result.output)
+    assert set(answer) == {"tagger", "version", "score_cutoff", "suggestions", "below_cutoff"}
+    assert (answer["tagger"], answer["version"]) == ("linear", "dev")
+    assert answer["score_cutoff"] == 1.0
+    assert answer["suggestions"] == []
+    below = answer["below_cutoff"]
+    assert sorted(t["tag"] for t in below) == sorted(FIXTURE_SUPPORTED_TAGS)
+    scores = [t["score"] for t in below]
     assert scores == sorted(scores, reverse=True)
-    for suggestion in suggestions:
-        assert suggestion["tag"] in FIXTURE_SUPPORTED_TAGS
-        assert 0.0 <= suggestion["score"] <= 1.0
+    assert all(set(t) == {"tag", "score"} and 0.0 <= t["score"] <= 1.0 for t in below)
+
+
+@pytest.mark.parametrize("cutoff", ["-0.1", "1.1", "high"])
+def test_suggest_rejects_a_score_cutoff_out_of_range_or_not_a_number(
+    tmp_path: Path, cutoff: str
+) -> None:
+    result = runner.invoke(
+        app, ["suggest", "Any title", "--tagger-dir", str(tmp_path), "--score-cutoff", cutoff]
+    )
+
+    assert result.exit_code == 2
+    assert "Invalid value for '--score-cutoff'" in result.output
+    assert "Traceback" not in result.output
 
 
 def test_suggest_fails_clearly_without_a_trained_tagger(tmp_path: Path) -> None:
@@ -473,13 +522,12 @@ def test_transformer_suggest_prints_valid_suggestions(tmp_path: Path, fixture_co
         "--json",
     )
 
-    suggestions = json.loads(result.stdout)
-    assert 1 <= len(suggestions) <= 5
-    scores = [suggestion["score"] for suggestion in suggestions]
-    assert scores == sorted(scores, reverse=True)
-    for suggestion in suggestions:
-        assert suggestion["tag"] in FIXTURE_SUPPORTED_TAGS
-        assert 0.0 <= suggestion["score"] <= 1.0
+    answer = json.loads(result.stdout)
+    assert answer["tagger"] == "transformer"
+    top_tags = answer["suggestions"] + answer["below_cutoff"]
+    assert sorted(t["tag"] for t in top_tags) == sorted(FIXTURE_SUPPORTED_TAGS)
+    assert all(s["score"] >= answer["score_cutoff"] for s in answer["suggestions"])
+    assert all(t["score"] < answer["score_cutoff"] for t in answer["below_cutoff"])
 
 
 def test_suggest_rejects_a_tagger_directory_of_another_kind(

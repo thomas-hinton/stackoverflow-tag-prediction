@@ -1,8 +1,10 @@
 """Score cut-off tuning and evaluation metrics, shared by every Tagger kind.
 
 Everything here goes through the Tagger contract only: batch Scores (``Tagger.score``), the
-Supported tags and the Score cut-off, combined with the shared Suggestion policy. Nothing
-depends on how a Tagger computes its Scores, so the Transformer tagger reuses it unchanged.
+Supported tags and the Tuned cut-off, combined with the shared Suggestion policy. Evaluation
+adds one rule of its own: every Title gets at least one Suggestion, the best Top tag when none
+reaches the cut-off, so the metrics measure each Tagger as it was tuned. Nothing depends on how a
+Tagger computes its Scores, so the Transformer tagger reuses it unchanged.
 
 The metrics file written by ``evaluate`` is built by ``metrics_report``; its schema is
 documented in ``docs/metrics.md``.
@@ -20,8 +22,8 @@ import numpy as np
 import numpy.typing as npt
 
 from so_tagger import __version__
-from so_tagger.domain import Question
-from so_tagger.suggestion_policy import MAX_SUGGESTIONS, MIN_SUGGESTIONS
+from so_tagger.domain import Question, SuggestionList, TopTags
+from so_tagger.suggestion_policy import TOP_TAGS
 
 if TYPE_CHECKING:
     from so_tagger.taggers.base import ScoreMatrix, Tagger
@@ -30,6 +32,9 @@ METRICS_SCHEMA_VERSION = 1
 
 SCORE_CUTOFF_GRID: tuple[float, ...] = tuple(round(step / 100, 2) for step in range(1, 100))
 """Candidate Score cut-offs tried on the validation split: 0.01 to 0.99 in steps of 0.01."""
+
+MIN_EVALUATED_SUGGESTIONS = 1
+"""Evaluation and tuning give every Title at least this many Suggestions; serving does not."""
 
 TOP_K: tuple[int, ...] = (1, 3, 5)
 """The k of precision@k and recall@k."""
@@ -129,11 +134,22 @@ def score_ranks(scores: ScoreMatrix, supported_tags: Sequence[str]) -> npt.NDArr
 def suggestion_matrix(
     scores: ScoreMatrix, supported_tags: Sequence[str], score_cutoff: float
 ) -> BoolMatrix:
-    """Which Tags the Suggestion policy keeps for each row of Scores.
+    """Which Tags evaluation counts as suggested for each row of Scores.
 
-    Equivalent to ``apply_suggestion_policy`` on every row, computed for a whole batch at once.
+    Equivalent to ``evaluated_suggestions`` of ``apply_suggestion_policy`` on every row, computed
+    for a whole batch at once.
     """
     return _suggested(score_ranks(scores, supported_tags), scores, score_cutoff)
+
+
+def evaluated_suggestions(top_tags: TopTags) -> SuggestionList:
+    """The Suggestions evaluation counts for one Title: never fewer than one.
+
+    When no Top tag reaches the Score cut-off, the best Top tag stands in, as the Suggestion
+    list did before serving let it be empty.
+    """
+    missing = max(MIN_EVALUATED_SUGGESTIONS - len(top_tags.suggestions), 0)
+    return top_tags.suggestions + top_tags.below_cutoff[:missing]
 
 
 def tune_score_cutoff(tagger: Tagger, validation: Sequence[Question]) -> ScoreCutoffTuning:
@@ -307,7 +323,7 @@ def summary(metrics: Metrics) -> str:
 
 def _suggested(ranks: npt.NDArray[np.intp], scores: ScoreMatrix, score_cutoff: float) -> BoolMatrix:
     passing = (scores >= score_cutoff).sum(axis=1)
-    kept = np.clip(passing, MIN_SUGGESTIONS, MAX_SUGGESTIONS)
+    kept = np.clip(passing, MIN_EVALUATED_SUGGESTIONS, TOP_TAGS)
     suggested: BoolMatrix = ranks < kept[:, np.newaxis]
     return suggested
 

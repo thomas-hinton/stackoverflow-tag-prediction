@@ -2,10 +2,11 @@
 
 A Tagger is trained from the training Questions (and the validation Questions, used for
 tuning) plus the project configuration. It exposes its Supported tags, fixed at training time,
-and its Score cut-off, tuned on the validation split by ``so_tagger.taggers.train_tagger``; it
-scores batches of Titles and turns one Title into a Suggestion list through the shared
-Suggestion policy. It is saved to a directory holding its model files and a
-``metadata.json`` file, and loaded back with ``so_tagger.taggers.load_tagger``.
+and its Tuned cut-off, tuned on the validation split by ``so_tagger.taggers.train_tagger``; it
+scores batches of Titles and turns one Title into its Top tags, split at a Score cut-off into
+Suggestions and Top tags below the cut-off, through the shared Suggestion policy. It is saved to
+a directory holding its model files and a ``metadata.json`` file, and loaded back with
+``so_tagger.taggers.load_tagger``.
 
 A new Tagger kind subclasses ``Tagger`` and implements ``train``, ``score``, ``_save_model`` and
 ``_load_model``; everything else comes from this class.
@@ -24,7 +25,7 @@ import numpy.typing as npt
 
 from so_tagger import __version__
 from so_tagger.config import ProjectConfig
-from so_tagger.domain import Question, SuggestionList
+from so_tagger.domain import Question, TopTags
 from so_tagger.suggestion_policy import apply_suggestion_policy
 
 METADATA_FILE = "metadata.json"
@@ -122,7 +123,7 @@ class TaggerMetadata:
 
 
 class Tagger(ABC):
-    """A trained model that turns a Title into a Suggestion list."""
+    """A trained model that turns a Title into its Top tags and a Suggestion list."""
 
     kind: ClassVar[str]
 
@@ -162,7 +163,7 @@ class Tagger(ABC):
 
     @property
     def score_cutoff(self) -> float:
-        """The tuned Score cut-off; raises ``TaggerError`` before tuning."""
+        """The Tuned cut-off; raises ``TaggerError`` before tuning."""
         if self._metadata.score_cutoff is None:
             raise TaggerError(
                 f"The {self.kind} Tagger has no Score cut-off yet: train it with `train_tagger`."
@@ -180,11 +181,16 @@ class Tagger(ABC):
             training_seconds=round(training_seconds, 3),
         )
 
-    def suggest(self, title: str) -> SuggestionList:
-        """The Suggestion list for one Title, from its Scores and the Suggestion policy."""
+    def suggest(self, title: str, score_cutoff: float | None = None) -> TopTags:
+        """The Top tags of one Title, split at ``score_cutoff`` by the Suggestion policy.
+
+        Without a ``score_cutoff`` the Tuned cut-off applies. A Score cut-off outside [0, 1]
+        raises ``ValueError``.
+        """
         scores = self.score([title])[0]
         return apply_suggestion_policy(
-            dict(zip(self.supported_tags, scores.tolist(), strict=True)), self.score_cutoff
+            dict(zip(self.supported_tags, scores.tolist(), strict=True)),
+            self.score_cutoff if score_cutoff is None else score_cutoff,
         )
 
     def save(self, directory: Path) -> None:

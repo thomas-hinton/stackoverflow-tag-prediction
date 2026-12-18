@@ -110,7 +110,7 @@ jobs:
               > "suggest-$tagger.json"
             cat "suggest-$tagger.json"
             jq --exit-status --arg tag "$RELEASE_TAG" --arg tagger "$tagger" \
-              '(.suggestions | length) >= 1 and .version == $tag and .tagger == $tagger' \
+              '((.suggestions + .below_cutoff) | length) == 5 and .version == $tag and .tagger == $tagger' \
               "suggest-$tagger.json"
           done
 
@@ -246,7 +246,7 @@ jobs:
             > suggest-linear.json
           cat suggest-linear.json
           jq --exit-status --arg tag "$RELEASE_TAG" \
-            '(.suggestions | length) >= 1 and .version == $tag and .tagger == "linear"' \
+            '((.suggestions + .below_cutoff) | length) == 5 and .version == $tag and .tagger == "linear"' \
             suggest-linear.json
 
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' \

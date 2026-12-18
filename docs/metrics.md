@@ -73,12 +73,16 @@ A single JSON object:
 | `micro_f1`, `micro_precision`, `micro_recall` | float | Over every (Question, Supported tag) decision of the Suggestion lists. |
 | `macro_f1` | float | Unweighted mean of the per-Tag F1 over **all** Supported tags. |
 | `precision_at_k`, `recall_at_k` | object | Keys `"1"`, `"3"`, `"5"`. On the Score ranking, independent of the cut-off. |
-| `mean_suggestions_per_question` | float | Average length of the Suggestion lists, between 1 and 5. |
+| `mean_suggestions_per_question` | float | Average length of the evaluated Suggestion lists, between 1 and 5. |
 | `per_tag` | object | One entry per Supported tag: `precision`, `recall`, `f1` (floats) and `support` (int, true Questions in the split). |
 
 Conventions:
 
-- **Predicted Tags** are the Suggestion list at the tuned Score cut-off.
+- **Predicted Tags** are the Suggestion list at the Tuned cut-off, with at least one Suggestion
+  per Title: when no Top tag reaches the cut-off, the best one stands in. Serving does not force
+  a Suggestion, and lets the caller choose the Score cut-off
+  ([ADR 0007](adr/0007-caller-chosen-score-cutoff.md)); evaluation and the quality gate keep
+  measuring each Tagger as it was tuned.
 - **Zero division counts as 0**, never as an error: a Tag that is never suggested has precision
   0, and a Tag with no true and no predicted example has F1 0 and still counts in `macro_f1`.
 - **P@k** = |top-k ∩ true| / k and **R@k** = |top-k ∩ true| / |true|, each averaged over
