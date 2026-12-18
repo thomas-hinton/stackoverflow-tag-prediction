@@ -53,15 +53,17 @@ def test_with_only_the_linear_tagger_the_transformer_is_not_loaded_and_the_demo_
     out = result.stdout
     assert "GET /health" in out
     assert '    "linear": {\n' in out  # indented JSON, readable on a projected screen
-    assert out.count("POST /suggest with the linear tagger") == 3
-    assert out.count('"tagger": "linear"') == 3
-    assert out.count("POST /suggest with the transformer tagger") == 3
-    assert out.count("The transformer tagger is not loaded") == 3
+    assert out.count("POST /suggest with the linear tagger at its Tuned cut-off") == 3
+    assert out.count("POST /suggest with the linear tagger at Score cut-off 0.2") == 1
+    assert out.count('"tagger": "linear"') == 4
+    assert out.count('"score_cutoff": 0.2,') == 1
+    assert out.count("POST /suggest with the transformer tagger") == 4
+    assert out.count("The transformer tagger is not loaded") == 4
     assert "How do I parse JSON in Python?" in out
     assert out.index("GET /health") < out.index("POST /suggest")
 
 
-def test_with_both_released_taggers_each_answers_with_its_version_for_the_three_titles(
+def test_with_both_released_taggers_each_answers_at_both_cutoffs_with_its_version(
     released_linear_tagger: Tagger, released_transformer_tagger: Tagger
 ) -> None:
     app = create_app({"linear": released_linear_tagger, "transformer": released_transformer_tagger})
@@ -73,9 +75,13 @@ def test_with_both_released_taggers_each_answers_with_its_version_for_the_three_
     assert "not loaded" not in out
     assert out.count('"loaded": true') == 2
     for tagger in ("linear", "transformer"):
-        assert out.count(f'"tagger": "{tagger}"') == 3
-    assert out.count(f'"version": "{RELEASE_TAG}"') == 2 + 6  # /health, then every Suggestion list
-    assert out.count('"suggestions": [') == 6
+        assert out.count(f'"tagger": "{tagger}"') == 4
+        assert out.count(f"POST /suggest with the {tagger} tagger at its Tuned cut-off") == 3
+        assert out.count(f"POST /suggest with the {tagger} tagger at Score cut-off 0.2") == 1
+    assert out.count(f'"version": "{RELEASE_TAG}"') == 2 + 8  # /health, then every answer
+    assert out.count('"score_cutoff": 0.2,') == 2
+    assert out.count('"suggestions": [') == 8
+    assert out.count('"below_cutoff": [') == 8
 
 
 def test_without_any_tagger_health_says_the_linear_tagger_is_missing_and_the_demo_completes() -> (
@@ -88,4 +94,4 @@ def test_without_any_tagger_health_says_the_linear_tagger_is_missing_and_the_dem
     assert result.returncode == 0, result.stderr
     out = result.stdout
     assert "GET /health answered 503: the linear tagger is not loaded" in out
-    assert out.count("tagger is not loaded on this server (503)") == 6
+    assert out.count("tagger is not loaded on this server (503)") == 8

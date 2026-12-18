@@ -15,11 +15,7 @@ from so_tagger.config import load_config
 from so_tagger.dataset import prepare_questions, read_raw_questions
 from so_tagger.evaluation import SCORE_CUTOFF_GRID
 from so_tagger.split import split_questions
-from so_tagger.suggestion_policy import (
-    MAX_SUGGESTIONS,
-    MIN_SUGGESTIONS,
-    apply_suggestion_policy,
-)
+from so_tagger.suggestion_policy import rank_top_tags
 from so_tagger.taggers import TAGGER_KINDS, Tagger, TaggerError, load_tagger, train_tagger
 from tests.conftest import FIXTURE_DATASET, FIXTURE_SUPPORTED_TAGS, needs_transformer_extra
 
@@ -51,14 +47,41 @@ def tagger(
 
 
 @pytest.mark.parametrize("title", TITLES)
-def test_a_title_yields_one_to_five_suggestions_by_descending_score(
+def test_a_title_yields_every_supported_tag_as_top_tags_by_descending_score(
     tagger: Tagger, title: str
 ) -> None:
-    suggestions = tagger.suggest(title)
+    top = tagger.top_tags(title)
 
-    assert MIN_SUGGESTIONS <= len(suggestions) <= MAX_SUGGESTIONS
-    scores = [suggestion.score for suggestion in suggestions]
+    # The fixture Taggers support four Tags, fewer than five: all of them are Top tags.
+    ranked = [*top.suggestions, *top.below_cutoff]
+    assert sorted(s.tag for s in ranked) == sorted(FIXTURE_SUPPORTED_TAGS)
+    scores = [suggestion.score for suggestion in ranked]
     assert scores == sorted(scores, reverse=True)
+
+
+@pytest.mark.parametrize("title", TITLES)
+def test_without_a_score_cutoff_the_tuned_cutoff_splits_the_top_tags(
+    tagger: Tagger, title: str
+) -> None:
+    top = tagger.top_tags(title)
+
+    assert top.score_cutoff == tagger.score_cutoff
+    assert all(s.score >= tagger.score_cutoff for s in top.suggestions)
+    assert all(s.score < tagger.score_cutoff for s in top.below_cutoff)
+    assert tagger.suggest(title) == top.suggestions
+
+
+@pytest.mark.parametrize("title", TITLES)
+def test_a_chosen_score_cutoff_moves_the_split_but_not_the_top_tags(
+    tagger: Tagger, title: str
+) -> None:
+    everything = tagger.top_tags(title, score_cutoff=0.0)
+    nothing = tagger.top_tags(title, score_cutoff=1.0)
+
+    assert everything.score_cutoff == 0.0
+    assert everything.below_cutoff == ()
+    assert nothing.suggestions == ()
+    assert nothing.below_cutoff == everything.suggestions
 
 
 @pytest.mark.parametrize("title", TITLES)
@@ -74,8 +97,10 @@ def test_supported_tags_are_those_of_the_training_questions(tagger: Tagger) -> N
     assert tagger.supported_tags == FIXTURE_SUPPORTED_TAGS
 
 
-def test_an_off_topic_title_still_yields_a_suggestion(tagger: Tagger) -> None:
-    assert len(tagger.suggest(OFF_TOPIC_TITLE)) >= 1
+def test_an_off_topic_title_still_yields_its_top_tags(tagger: Tagger) -> None:
+    top = tagger.top_tags(OFF_TOPIC_TITLE)
+
+    assert len(top.suggestions) + len(top.below_cutoff) == len(FIXTURE_SUPPORTED_TAGS)
 
 
 def test_batch_scores_have_one_row_per_title_and_one_column_per_supported_tag(
@@ -96,7 +121,7 @@ def test_saving_then_loading_gives_identical_suggestions(tagger: Tagger, tmp_pat
     assert loaded.supported_tags == tagger.supported_tags
     assert loaded.score_cutoff == tagger.score_cutoff
     for title in [*TITLES, OFF_TOPIC_TITLE]:
-        assert loaded.suggest(title) == tagger.suggest(title)
+        assert loaded.top_tags(title) == tagger.top_tags(title)
 
 
 def test_saved_directory_holds_the_tagger_metadata(tagger: Tagger, tmp_path: Path) -> None:
@@ -129,7 +154,7 @@ def test_a_loaded_tagger_exposes_the_tuned_cutoff_and_suggest_uses_it(
     assert loaded.score_cutoff == tagger.score_cutoff
     for title in [*TITLES, OFF_TOPIC_TITLE]:
         scores = dict(zip(loaded.supported_tags, loaded.score([title])[0].tolist(), strict=True))
-        assert loaded.suggest(title) == apply_suggestion_policy(scores, loaded.score_cutoff)
+        assert loaded.top_tags(title) == rank_top_tags(scores, loaded.score_cutoff)
 
 
 def test_a_tagger_directory_without_a_tuned_cutoff_is_rejected(

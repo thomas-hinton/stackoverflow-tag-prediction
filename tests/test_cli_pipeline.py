@@ -187,12 +187,31 @@ def test_suggest_json_prints_valid_suggestions(tmp_path: Path, fixture_config: P
     )
 
     suggestions = json.loads(result.output)
-    assert 1 <= len(suggestions) <= 5
+    assert len(suggestions) <= 5
     scores = [suggestion["score"] for suggestion in suggestions]
     assert scores == sorted(scores, reverse=True)
     for suggestion in suggestions:
         assert suggestion["tag"] in FIXTURE_SUPPORTED_TAGS
         assert 0.0 <= suggestion["score"] <= 1.0
+
+
+def with_tuned_cutoff(tagger_dir: Path, score_cutoff: float) -> None:
+    path = tagger_dir / "metadata.json"
+    metadata = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**metadata, "score_cutoff": score_cutoff}), encoding="utf-8")
+
+
+def test_suggest_says_so_when_no_tag_reaches_the_tuned_cutoff(
+    tmp_path: Path, fixture_config: Path
+) -> None:
+    tagger_dir = train(tmp_path, fixture_config)
+    with_tuned_cutoff(tagger_dir, 1.0)
+
+    table = invoke("suggest", "Hello, how are you?", "--tagger-dir", tagger_dir)
+    as_json = invoke("suggest", "Hello, how are you?", "--tagger-dir", tagger_dir, "--json")
+
+    assert table.output.strip() == "No Tag reaches the Tuned cut-off (1.000)."
+    assert json.loads(as_json.output) == []
 
 
 def test_suggest_fails_clearly_without_a_trained_tagger(tmp_path: Path) -> None:

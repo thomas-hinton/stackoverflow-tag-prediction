@@ -1,4 +1,4 @@
-"""HTTP API: any client gets a Suggestion list for a Title from a loaded Tagger.
+"""HTTP API: any client gets the Top tags of a Title from a loaded Tagger, split at a Score cut-off.
 
 ``create_app`` builds the application from a registry of already loaded Taggers, so tests
 inject fixture Taggers without touching the disk. ``load_taggers`` builds that registry from
@@ -10,14 +10,15 @@ import logging
 import time
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Final, Literal
+from typing import Annotated, Any, Final, Literal
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import Body, FastAPI, HTTPException, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from so_tagger import __version__
-from so_tagger.suggestion_policy import MAX_SUGGESTIONS, MIN_SUGGESTIONS
+from so_tagger.domain import Suggestion
+from so_tagger.suggestion_policy import N_TOP_TAGS
 from so_tagger.taggers import DEV_VERSION, TAGGER_KINDS, Tagger, load_tagger
 from so_tagger.taggers.base import METADATA_FILE
 
@@ -27,29 +28,27 @@ MAX_TITLE_LENGTH = 300
 
 TaggerKind = Literal["linear", "transformer"]
 """The known Tagger kinds; a test keeps it in sync with ``TAGGER_KINDS``."""
+ScoreCutoffOrigin = Literal["tuned", "chosen"]
+"""Whether the Score cut-off applied is the Tagger's Tuned cut-off or the caller's choice."""
 
 logger = logging.getLogger(__name__)
 
 API_DESCRIPTION = f"""\
 Suggests Tags for a StackOverflow Question from its Title.
 
-`POST /suggest` returns a Suggestion list: {MIN_SUGGESTIONS} to {MAX_SUGGESTIONS} Supported tags
-ranked by descending Score, where a Score is the estimated probability that the Tag applies.
-Tags whose Score passes the Tagger's tuned Score cut-off are kept, never fewer than
-{MIN_SUGGESTIONS} and never more than {MAX_SUGGESTIONS}.
+`POST /suggest` returns the Top tags of a Title: the {N_TOP_TAGS} Supported tags with the highest
+Scores, where a Score is the estimated probability that the Tag applies. They are split at the
+Score cut-off of the request: those whose Score reaches it are the Suggestions, the others are
+listed below the cut-off. The caller may choose the Score cut-off, in [0, 1]; otherwise the
+Tagger's Tuned cut-off, tuned on the validation split for the best micro-F1, applies. No
+Suggestion is forced, so the Suggestion list may be empty.
 
 `GET /health` tells which Taggers are loaded and which version of each is served.
 """
 
 
 class SuggestRequest(BaseModel):
-    """A Title to suggest Tags for, and the Tagger to ask."""
-
-    model_config = ConfigDict(
-        json_schema_extra={
-            "examples": [{"title": "How do I parse JSON in Python?", "tagger": "linear"}]
-        }
-    )
+    """A Title to suggest Tags for, the Tagger to ask and, optionally, the Score cut-off."""
 
     title: str = Field(
         description=(
@@ -61,6 +60,16 @@ class SuggestRequest(BaseModel):
     tagger: TaggerKind = Field(
         default=DEFAULT_TAGGER,
         description=f"Tagger to ask: {' or '.join(TAGGER_KINDS)}. Defaults to {DEFAULT_TAGGER}.",
+    )
+    score_cutoff: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        strict=True,
+        description=(
+            "Minimum Score, in [0, 1], a Top tag needs to become a Suggestion. Omitted or null, "
+            "the Tagger's Tuned cut-off applies."
+        ),
     )
 
     @field_validator("title")
@@ -90,17 +99,23 @@ class SuggestionModel(BaseModel):
 
 
 class SuggestResponse(BaseModel):
-    """The Suggestion list for one Title, and the Tagger that produced it."""
+    """The Top tags of one Title, split at the Score cut-off applied, and who answered."""
 
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
                 {
                     "tagger": "linear",
-                    "version": "v0.3.0",
+                    "version": "v1.3.0",
+                    "score_cutoff": 0.3,
                     "suggestions": [
                         {"tag": "python", "score": 0.97},
                         {"tag": "json", "score": 0.91},
+                    ],
+                    "below_cutoff": [
+                        {"tag": "python-3.x", "score": 0.12},
+                        {"tag": "dictionary", "score": 0.05},
+                        {"tag": "parsing", "score": 0.03},
                     ],
                 }
             ]
@@ -114,13 +129,49 @@ class SuggestResponse(BaseModel):
             f"or '{DEV_VERSION}' outside a Release."
         )
     )
-    suggestions: list[SuggestionModel] = Field(
-        min_length=MIN_SUGGESTIONS,
-        max_length=MAX_SUGGESTIONS,
+    score_cutoff: float = Field(
+        ge=0.0,
+        le=1.0,
         description=(
-            f"{MIN_SUGGESTIONS} to {MAX_SUGGESTIONS} Suggestions ranked by descending Score."
+            "Score cut-off applied: the one the request chose, or the Tagger's Tuned cut-off."
         ),
     )
+    suggestions: list[SuggestionModel] = Field(
+        max_length=N_TOP_TAGS,
+        description=(
+            "Top tags whose Score reaches the Score cut-off, ranked by descending Score, ties "
+            "broken by Tag name. May be empty."
+        ),
+    )
+    below_cutoff: list[SuggestionModel] = Field(
+        max_length=N_TOP_TAGS,
+        description=(
+            "The other Top tags, whose Score is below the Score cut-off, ranked the same way. "
+            f"With the Suggestions, they make the {N_TOP_TAGS} Top tags, or every Supported tag "
+            f"when the Tagger supports fewer."
+        ),
+    )
+
+
+SUGGEST_REQUEST_EXAMPLES: Final[dict[str, Any]] = {
+    "linear": {
+        "summary": "Linear tagger, at its Tuned cut-off",
+        "value": {"title": "How do I parse JSON in Python?", "tagger": "linear"},
+    },
+    "transformer": {
+        "summary": "Transformer tagger, at its Tuned cut-off",
+        "value": {"title": "How do I parse JSON in Python?", "tagger": "transformer"},
+    },
+    "chosen_cutoff": {
+        "summary": "Linear tagger, at a chosen Score cut-off",
+        "value": {
+            "title": "How do I parse JSON in Python?",
+            "tagger": "linear",
+            "score_cutoff": 0.3,
+        },
+    },
+}
+"""The request examples shown by `/docs`: one per Tagger, and one with a Score cut-off."""
 
 
 class TaggerStatus(BaseModel):
@@ -200,22 +251,32 @@ def create_app(taggers: Mapping[str, Tagger]) -> FastAPI:
             }
         },
     )
-    def suggest(request: SuggestRequest) -> SuggestResponse:
-        """Return the ranked Suggestion list for a Title from the requested Tagger."""
+    def suggest(
+        request: Annotated[SuggestRequest, Body(openapi_examples=SUGGEST_REQUEST_EXAMPLES)],
+    ) -> SuggestResponse:
+        """Return the Top tags of a Title from the requested Tagger, split at the Score cut-off."""
         start = time.perf_counter()
         tagger = taggers.get(request.tagger)
         if tagger is None:
-            _log_request(request, None, start)
+            _log_request(request, start)
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=f"The {request.tagger} Tagger is not loaded on this server.",
             )
-        suggestions = tagger.suggest(request.title)
-        _log_request(request, len(suggestions), start, tagger.metadata.version)
+        top = tagger.top_tags(request.title, request.score_cutoff)
+        _log_request(
+            request,
+            start,
+            version=tagger.metadata.version,
+            score_cutoff=top.score_cutoff,
+            n_suggestions=len(top.suggestions),
+        )
         return SuggestResponse(
             tagger=request.tagger,
             version=tagger.metadata.version,
-            suggestions=[SuggestionModel(tag=s.tag, score=s.score) for s in suggestions],
+            score_cutoff=top.score_cutoff,
+            suggestions=_response_tags(top.suggestions),
+            below_cutoff=_response_tags(top.below_cutoff),
         )
 
     @app.get(
@@ -244,6 +305,10 @@ def create_app(taggers: Mapping[str, Tagger]) -> FastAPI:
     return app
 
 
+def _response_tags(suggestions: tuple[Suggestion, ...]) -> list[SuggestionModel]:
+    return [SuggestionModel(tag=s.tag, score=s.score) for s in suggestions]
+
+
 def _tagger_status(tagger: Tagger | None) -> TaggerStatus:
     if tagger is None:
         return TaggerStatus(loaded=False, version=None, n_supported_tags=0)
@@ -253,17 +318,26 @@ def _tagger_status(tagger: Tagger | None) -> TaggerStatus:
 
 
 def _log_request(
-    request: SuggestRequest, n_suggestions: int | None, start: float, version: str | None = None
+    request: SuggestRequest,
+    start: float,
+    *,
+    version: str | None = None,
+    score_cutoff: float | None = None,
+    n_suggestions: int | None = None,
 ) -> None:
     """One structured line per request, with the latency of the Tagger that answered.
 
-    The Title itself is only logged at debug level.
+    It records the Score cut-off applied, whether it is the Tuned cut-off or the caller's
+    choice, and the number of Suggestions. The Title itself is only logged at debug level.
     """
+    origin: ScoreCutoffOrigin = "tuned" if request.score_cutoff is None else "chosen"
     fields = {
         "event": "suggest",
         "tagger": request.tagger,
         "version": version,
         "title_length": len(request.title),
+        "score_cutoff": score_cutoff,
+        "score_cutoff_origin": origin,
         "n_suggestions": n_suggestions,
         "latency_ms": round((time.perf_counter() - start) * 1000, 2),
     }

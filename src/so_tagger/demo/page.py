@@ -71,10 +71,15 @@ def _show_answer(tagger: str, answer: Answer) -> None:
             st.caption(f"Version `{version}`, Suggestions ranked by Score")
             for suggestion in suggestions:
                 st.progress(suggestion.score, text=f"**{suggestion.tag}** · {suggestion.score:.0%}")
-            if suggestions and suggestions[0].score < LOW_SCORE:
+            if not suggestions:
+                st.caption(
+                    "No Tag reaches the Tagger's Tuned cut-off: this Title may be ambiguous or "
+                    "off-topic."
+                )
+            elif suggestions[0].score < LOW_SCORE:
                 st.caption(
                     "Low Scores: no Tag looks likely for this Title, which may be ambiguous or "
-                    "off-topic. A Title always gets at least one Suggestion."
+                    "off-topic."
                 )
         case TaggerNotAvailable():
             st.info(f"The {TAGGER_NAMES[tagger]} is not available on this deployment.", icon="ℹ️")

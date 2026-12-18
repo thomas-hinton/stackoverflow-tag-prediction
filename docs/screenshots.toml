@@ -24,6 +24,8 @@ actions = [
   { wait_for = "#operations-default-suggest_suggest_post .opblock-section-request-body .json-schema-2020-12-keyword--enum" },
   { click = "#operations-default-suggest_suggest_post .opblock-section-request-body .json-schema-2020-12-keyword--enum button.json-schema-2020-12-accordion" },
   { wait_for = "#operations-default-suggest_suggest_post .opblock-section-request-body .json-schema-2020-12-keyword--enum li:has-text('transformer')" },
+  { click = "#operations-default-suggest_suggest_post .opblock-section-request-body li.json-schema-2020-12-property:has-text('score_cutoff') button.json-schema-2020-12-accordion" },
+  { wait_for = "#operations-default-suggest_suggest_post .opblock-section-request-body :text('Minimum Score, in [0, 1]')" },
 ]
 
 # The demo UI's "Both" view after clicking an example Title. The fixture API serves only the

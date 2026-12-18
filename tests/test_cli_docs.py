@@ -140,8 +140,10 @@ def test_docs_names_the_release_in_the_readme_version_examples(tmp_path: Path) -
     text = paths["readme"].read_text(encoding="utf-8")
     assert block(text, "readme-suggest-example") == (
         "```json\n"
-        '{"tagger":"linear","version":"v1.2.0","suggestions":[{"tag":"python","score":'
-        '0.9997604176231566},{"tag":"json","score":0.990281053219304}]}\n'
+        '{"tagger":"linear","version":"v1.2.0","score_cutoff":0.45,"suggestions":['
+        '{"tag":"python","score":0.999760417623193},{"tag":"json","score":0.9902810532193043}],'
+        '"below_cutoff":[{"tag":"xml","score":0.42527367169696006},'
+        '{"tag":"html","score":0.16023247404925262},{"tag":"iphone","score":0.10238565209620948}]}\n'
         "```\n"
     )
     assert block(text, "readme-pinned-release") == (

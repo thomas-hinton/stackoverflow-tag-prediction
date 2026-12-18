@@ -33,11 +33,13 @@ curl -s -X POST http://127.0.0.1:8000/suggest \
 
 <!-- readme-suggest-example:start -->
 ```json
-{"tagger":"linear","version":"v1.3.0","suggestions":[{"tag":"python","score":0.9997604176231566},{"tag":"json","score":0.990281053219304}]}
+{"tagger":"linear","version":"v1.3.0","score_cutoff":0.45,"suggestions":[{"tag":"python","score":0.999760417623193},{"tag":"json","score":0.9902810532193043}],"below_cutoff":[{"tag":"xml","score":0.42527367169696006},{"tag":"html","score":0.16023247404925262},{"tag":"iphone","score":0.10238565209620948}]}
 ```
 <!-- readme-suggest-example:end -->
 
-Add `"tagger": "transformer"` to the body to ask the Transformer tagger. The interactive API
+The answer holds the five Top tags of the Title, split at the Score cut-off it applied: here the
+Linear tagger's Tuned cut-off, since the request chose none. Add `"tagger": "transformer"` to the
+body to ask the Transformer tagger, and `"score_cutoff": 0.3` to choose the Score cut-off. The interactive API
 documentation is at <http://127.0.0.1:8000/docs>. `docker compose up` runs the latest Release;
 to pin one:
 
@@ -111,16 +113,19 @@ scripts/demo_api.sh
 
 The script prints `GET /health` (which Taggers are loaded, their Release version and their
 number of Supported tags), then asks `POST /suggest` the Linear tagger and the Transformer tagger
-for the same three Titles: a clear one (a technology is named), an ambiguous one and an
-off-topic one. Each call is headed by one line naming the endpoint, the Tagger and the Title,
-and its JSON is indented:
+for the same three Titles at their Tuned cut-off: a clear one (a technology is named), an
+ambiguous one and an off-topic one. It then asks each Tagger again for the ambiguous Title at a
+chosen Score cut-off of 0.2, which turns more Top tags into Suggestions. Each call is headed by
+one line naming the endpoint, the Tagger, the Score cut-off and the Title, and its JSON is
+indented:
 
 <!-- readme-demo-example:start -->
 ```text
-=== POST /suggest with the linear tagger: "How do I parse JSON in Python?"
+=== POST /suggest with the linear tagger at its Tuned cut-off: "How do I parse JSON in Python?"
 {
   "tagger": "linear",
   "version": "v1.3.0",
+  "score_cutoff": 0.45,
   "suggestions": [
     {
       "tag": "python",
@@ -163,7 +168,8 @@ uv run so-tagger train --tagger transformer       # -> artifacts/transformer/
 uv run so-tagger suggest --tagger transformer "How do I parse JSON in Python?"
 ```
 
-`train` tunes the Tagger's Score cut-off on the validation split; `evaluate` measures it on the
+`train` tunes the Tagger's Score cut-off on the validation split (its Tuned cut-off); `suggest`
+prints the Suggestions at that cut-off, or a line saying that no Tag reaches it. `evaluate` measures it on the
 test split and writes a [metrics file](docs/metrics.md). Every command has `--help`, takes its
 input and output locations as options and reads its settings (seed, Supported tag cut-off,
 split ratios, hyperparameters) from the versioned [`config.toml`](config.toml). Add `--json` to
@@ -174,21 +180,27 @@ split ratios, hyperparameters) from the versioned [`config.toml`](config.toml). 
 `uv run so-tagger serve` (or `uv run --extra transformer so-tagger serve` for both Taggers)
 starts the API locally on the Taggers in `artifacts/`; the Docker image serves both.
 
-- **`POST /suggest`** takes a `title` (1 to 300 characters) and an optional `tagger`, `linear`
-  by default or `transformer`. It returns the Tagger that answered, its `version` (the Release
-  tag, or `dev` for a Tagger fresh from `train`) and 1 to 5 `suggestions` (`tag`, `score`) by
-  descending Score.
-- **422** for an empty or too long Title or an unknown `tagger`; **503** for a Tagger that is
-  not loaded.
+- **`POST /suggest`** takes a `title` (1 to 300 characters), an optional `tagger`, `linear`
+  by default or `transformer`, and an optional `score_cutoff` in [0, 1]. Without a
+  `score_cutoff`, the Tagger's Tuned cut-off applies. It returns the Tagger that answered, its
+  `version` (the Release tag, or `dev` for a Tagger fresh from `train`), the `score_cutoff` it
+  applied and the five Top tags (`tag`, `score`) in two lists: `suggestions`, those whose Score
+  reaches the Score cut-off, and `below_cutoff`, the others. Both are ranked by descending Score,
+  ties broken by Tag name. No Suggestion is forced, so `suggestions` may be empty; a Tagger with
+  fewer than five Supported tags returns all of them.
+- **422** for an empty or too long Title, an unknown `tagger`, or a `score_cutoff` outside
+  [0, 1] or not a number; **503** for a Tagger that is not loaded.
 - **`GET /health`** lists each Tagger with `loaded`, `version` and `n_supported_tags`; it
   answers 200 when the Linear tagger is loaded, 503 otherwise.
 
-![Swagger UI page of the API with the POST /suggest operation expanded: the SuggestRequest schema
-of the request body, whose tagger field lists the enum values linear and transformer with linear
-as default, then the 200, 422 and 503 responses with their JSON
-examples](docs/images/screenshots/api-docs-suggest.png)
+![Swagger UI page of the API with the POST /suggest operation expanded: an Examples dropdown set to
+"Linear tagger, at its Tuned cut-off", the SuggestRequest schema of the request body with the
+title field, the tagger field listing the enum values linear and transformer with linear as
+default, and the optional score_cutoff field described as the minimum Score in [0, 1], then the
+200 response example with below_cutoff, score_cutoff, suggestions, tagger and version, and the 422
+and 503 responses](docs/images/screenshots/api-docs-suggest.png)
 
-*`/docs` with `POST /suggest` expanded: the request body schema shows `tagger` accepts `linear` (default) or `transformer`, then each response with its example.*
+*`/docs` with `POST /suggest` expanded: pick a request example from the dropdown, set `tagger` to `linear` (default) or `transformer` and optionally `score_cutoff` in [0, 1]; the 200 example splits the Top tags into `suggestions` and `below_cutoff` at the applied `score_cutoff`.*
 
 | `serve` option | Environment variable | Default |
 | --- | --- | --- |
@@ -200,7 +212,9 @@ examples](docs/images/screenshots/api-docs-suggest.png)
 
 A missing Tagger directory does not stop the server: that Tagger is reported as not loaded.
 Each `POST /suggest` logs one JSON line with the Tagger, its version, the Title length, the
-number of Suggestions and the latency; Titles themselves are only logged at debug level.
+Score cut-off applied and whether it is the Tuned cut-off or the caller's choice
+(`score_cutoff_origin`: `tuned` or `chosen`), the number of Suggestions and the latency; Titles
+themselves are only logged at debug level.
 
 ## Training and releasing
 
@@ -278,5 +292,6 @@ Running the checks, the data exploration and the documentation screenshots are c
   - [ADR 0004: Iteratively stratified frozen split](docs/adr/0004-iteratively-stratified-frozen-split.md)
   - [ADR 0005: Split frozen per Release](docs/adr/0005-split-frozen-per-release.md)
   - [ADR 0006: Continuous collection and Candidate comparison](docs/adr/0006-continuous-collection-and-candidate-comparison.md)
+  - [ADR 0007: Caller-chosen Score cut-off with no minimum when serving](docs/adr/0007-caller-chosen-score-cutoff-with-no-minimum.md)
 - [Spec issue #2](https://github.com/thomas-hinton/stackoverflow-tag-prediction/issues/2): the
   full scope of the project.
