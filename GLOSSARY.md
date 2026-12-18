@@ -37,23 +37,31 @@ The Tagger built on a fine-tuned pretrained language model; it is the assignment
 _Avoid_: DL model, BERT model
 
 **Suggestion**:
-A Supported tag proposed for a Title, together with its Score.
+A Top tag proposed for a Title because its Score reaches the Score cut-off, together with its Score.
 _Avoid_: Prediction, output, result
 
 **Score**:
-The estimated probability that a Suggestion applies to the Title.
+The estimated probability that a Supported tag applies to the Title.
 _Avoid_: Confidence, weight, logit
 
+**Tuned cut-off**:
+A Tagger's own Score cut-off, tuned on the validation split for the best micro-F1; it is the Score cut-off applied when the caller chooses none, and the one evaluation measures.
+_Avoid_: Default threshold, optimal threshold
+
 **Score cut-off**:
-The minimum Score a Suggestion needs to enter the Suggestion list; each Tagger has its own, tuned on the validation split for the best micro-F1.
+The minimum Score a Top tag needs to become a Suggestion for one request: chosen by the caller, or the Tagger's Tuned cut-off when none is chosen.
 _Avoid_: Threshold (alone), confidence level
 
+**Top tags**:
+The five Supported tags with the highest Scores for a Title, ranked by descending Score, whether or not they reach the Score cut-off.
+_Avoid_: Top-k, candidates, runners-up
+
 **Suggestion policy**:
-The shared rule that turns per-Tag Scores into a Suggestion list: rank by Score, keep those at or above the Score cut-off, never fewer than one, never more than five.
+The shared rule that turns per-Tag Scores into Top tags and a Suggestion list: rank by Score, keep the five best, and suggest those at or above the Score cut-off.
 _Avoid_: Post-processing, decoding
 
 **Suggestion list**:
-The ranked Suggestions returned for one Title: those whose Score passes the cut-off, never fewer than one and never more than five.
+The Top tags whose Score reaches the Score cut-off; it may be empty when no Top tag reaches it.
 _Avoid_: Top-k, prediction set
 
 ### Evaluation
