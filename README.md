@@ -193,12 +193,14 @@ starts the API locally on the Taggers in `artifacts/`; the Docker image serves b
 - **`GET /health`** lists each Tagger with `loaded`, `version` and `n_supported_tags`; it
   answers 200 when the Linear tagger is loaded, 503 otherwise.
 
-![Swagger UI page of the API with the POST /suggest operation expanded: the SuggestRequest schema
-of the request body, whose tagger field lists the enum values linear and transformer with linear
-as default, then the 200, 422 and 503 responses with their JSON
-examples](docs/images/screenshots/api-docs-suggest.png)
+![Swagger UI page of the API with the POST /suggest operation expanded: an Examples dropdown set to
+"Linear tagger, at its Tuned cut-off", the SuggestRequest schema of the request body with the
+title field, the tagger field listing the enum values linear and transformer with linear as
+default, and the optional score_cutoff field described as the minimum Score in [0, 1], then the
+200 response example with below_cutoff, score_cutoff, suggestions, tagger and version, and the 422
+and 503 responses](docs/images/screenshots/api-docs-suggest.png)
 
-*`/docs` with `POST /suggest` expanded: the request body schema shows `tagger` accepts `linear` (default) or `transformer`, then each response with its example.*
+*`/docs` with `POST /suggest` expanded: pick a request example from the dropdown, set `tagger` to `linear` (default) or `transformer` and optionally `score_cutoff` in [0, 1]; the 200 example splits the Top tags into `suggestions` and `below_cutoff` at the applied `score_cutoff`.*
 
 | `serve` option | Environment variable | Default |
 | --- | --- | --- |
