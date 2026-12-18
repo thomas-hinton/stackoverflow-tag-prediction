@@ -82,7 +82,6 @@ def test_a_chosen_score_cutoff_moves_the_split_but_not_the_top_tags(
     assert everything.below_cutoff == ()
     assert nothing.suggestions == ()
     assert nothing.below_cutoff == everything.suggestions
-    assert tagger.suggest(title, score_cutoff=0.0) == everything.suggestions
 
 
 @pytest.mark.parametrize("title", TITLES)

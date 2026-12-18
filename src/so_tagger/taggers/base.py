@@ -192,12 +192,9 @@ class Tagger(ABC):
             self.score_cutoff if score_cutoff is None else score_cutoff,
         )
 
-    def suggest(self, title: str, score_cutoff: float | None = None) -> SuggestionList:
-        """The Suggestion list for one Title: its Top tags that reach the Score cut-off.
-
-        Without a ``score_cutoff``, the Tuned cut-off applies. The list may be empty.
-        """
-        return self.top_tags(title, score_cutoff).suggestions
+    def suggest(self, title: str) -> SuggestionList:
+        """The Suggestion list for one Title at the Tuned cut-off; it may be empty."""
+        return self.top_tags(title).suggestions
 
     def save(self, directory: Path) -> None:
         """Save the model files and ``metadata.json`` to ``directory``."""

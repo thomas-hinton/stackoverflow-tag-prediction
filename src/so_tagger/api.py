@@ -275,8 +275,8 @@ def create_app(taggers: Mapping[str, Tagger]) -> FastAPI:
             tagger=request.tagger,
             version=tagger.metadata.version,
             score_cutoff=top.score_cutoff,
-            suggestions=_models(top.suggestions),
-            below_cutoff=_models(top.below_cutoff),
+            suggestions=_response_tags(top.suggestions),
+            below_cutoff=_response_tags(top.below_cutoff),
         )
 
     @app.get(
@@ -305,7 +305,7 @@ def create_app(taggers: Mapping[str, Tagger]) -> FastAPI:
     return app
 
 
-def _models(suggestions: tuple[Suggestion, ...]) -> list[SuggestionModel]:
+def _response_tags(suggestions: tuple[Suggestion, ...]) -> list[SuggestionModel]:
     return [SuggestionModel(tag=s.tag, score=s.score) for s in suggestions]
 
 

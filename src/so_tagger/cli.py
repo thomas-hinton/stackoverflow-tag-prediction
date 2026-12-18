@@ -876,7 +876,7 @@ def suggest(
     if as_json:
         typer.echo(_as_json(suggestions))
     elif not suggestions:
-        typer.echo(f"No Tag reaches the Score cut-off ({loaded.score_cutoff:.3f}).")
+        typer.echo(f"No Tag reaches the Tuned cut-off ({loaded.score_cutoff:.3f}).")
     else:
         typer.echo(_as_table(suggestions))
 

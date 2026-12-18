@@ -210,7 +210,7 @@ def test_suggest_says_so_when_no_tag_reaches_the_tuned_cutoff(
     table = invoke("suggest", "Hello, how are you?", "--tagger-dir", tagger_dir)
     as_json = invoke("suggest", "Hello, how are you?", "--tagger-dir", tagger_dir, "--json")
 
-    assert table.output.strip() == "No Tag reaches the Score cut-off (1.000)."
+    assert table.output.strip() == "No Tag reaches the Tuned cut-off (1.000)."
     assert json.loads(as_json.output) == []
 
 
