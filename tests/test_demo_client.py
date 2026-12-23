@@ -23,7 +23,7 @@ from so_tagger.demo.client import (
     InvalidRequest,
     TaggerEntry,
     TaggerNotAvailable,
-    TaggerSuggestions,
+    TaggerTopTags,
 )
 from so_tagger.taggers import Tagger
 from tests.conftest import FIXTURE_SUPPORTED_TAGS, RELEASE_TAG
@@ -42,7 +42,7 @@ def test_a_title_gets_the_suggestion_list_of_the_tagger_with_its_version(
     answers = demo_client.suggest(TITLE, ["linear"])
 
     answer = answers["linear"]
-    assert isinstance(answer, TaggerSuggestions)
+    assert isinstance(answer, TaggerTopTags)
     assert answer.tagger == "linear"
     assert answer.version == RELEASE_TAG
     assert 1 <= len(answer.suggestions) <= 5
@@ -71,7 +71,7 @@ def test_without_a_score_cutoff_each_tagger_applies_its_tuned_cutoff(
 
     answer = DemoApiClient(http).suggest(TITLE, ["linear"])["linear"]
 
-    assert isinstance(answer, TaggerSuggestions)
+    assert isinstance(answer, TaggerTopTags)
     assert answer.score_cutoff == pytest.approx(released_linear_tagger.score_cutoff)
     assert answer.tuned
     assert http.bodies == [{"title": TITLE, "tagger": "linear"}]
@@ -85,7 +85,7 @@ def test_a_chosen_score_cutoff_splits_the_top_tags_of_every_tagger_asked(
     answers = DemoApiClient(http).suggest(TITLE, ["linear", "transformer"], score_cutoff=0.8)
 
     answer = answers["linear"]
-    assert isinstance(answer, TaggerSuggestions)
+    assert isinstance(answer, TaggerTopTags)
     assert answer.score_cutoff == 0.8
     assert not answer.tuned
     assert all(s.score >= 0.8 for s in answer.suggestions)
@@ -104,7 +104,7 @@ def test_a_score_cutoff_no_top_tag_reaches_leaves_every_top_tag_below_it(
 ) -> None:
     answer = demo_client.suggest(TITLE, ["linear"], score_cutoff=1.0)["linear"]
 
-    assert isinstance(answer, TaggerSuggestions)
+    assert isinstance(answer, TaggerTopTags)
     assert answer.suggestions == ()
     assert {s.tag for s in answer.below_cutoff} == set(FIXTURE_SUPPORTED_TAGS)
 
@@ -146,7 +146,7 @@ def test_a_tagger_not_loaded_is_not_available_while_the_other_still_answers(
 ) -> None:
     answers = demo_client.suggest(TITLE, ["linear", "transformer"])
 
-    assert isinstance(answers["linear"], TaggerSuggestions)
+    assert isinstance(answers["linear"], TaggerTopTags)
     assert answers["transformer"] == TaggerNotAvailable("transformer")
 
 
@@ -261,7 +261,7 @@ def test_a_tagger_the_catalogue_reports_not_loaded_is_not_asked(
 
     answers = client.suggest(TITLE, ["linear", "transformer"], catalogue)
 
-    assert isinstance(answers["linear"], TaggerSuggestions)
+    assert isinstance(answers["linear"], TaggerTopTags)
     assert answers["transformer"] == TaggerNotAvailable("transformer")
     assert list(answers) == ["linear", "transformer"]
     assert asked == ["/taggers", "/suggest"]

@@ -25,13 +25,15 @@ class HttpClient(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class Suggestion:
+class TopTag:
+    """A Top tag with its Score; a Suggestion when its Score reaches the Score cut-off."""
+
     tag: str
     score: float
 
 
 @dataclass(frozen=True, slots=True)
-class TaggerSuggestions:
+class TaggerTopTags:
     """The Top tags of one Tagger for the Title, split at the Score cut-off the API applied.
 
     ``tuned`` tells whether that Score cut-off is the Tagger's Tuned cut-off, which applies when
@@ -43,8 +45,8 @@ class TaggerSuggestions:
     version: str
     score_cutoff: float
     tuned: bool
-    suggestions: tuple[Suggestion, ...]
-    below_cutoff: tuple[Suggestion, ...]
+    suggestions: tuple[TopTag, ...]
+    below_cutoff: tuple[TopTag, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +107,7 @@ class ApiUnreachable:
     reason: str
 
 
-Answer = TaggerSuggestions | InvalidRequest | TaggerNotAvailable | ApiUnreachable
+Answer = TaggerTopTags | InvalidRequest | TaggerNotAvailable | ApiUnreachable
 
 REQUEST_TIMEOUT_SECONDS: Final = 60.0
 """Long enough for a free hosted service to wake up before it answers."""
@@ -182,13 +184,13 @@ class DemoApiClient:
             if status_code == httpx.codes.SERVICE_UNAVAILABLE:
                 return TaggerNotAvailable(tagger)
             if status_code == httpx.codes.OK:
-                return TaggerSuggestions(
+                return TaggerTopTags(
                     tagger=str(body["tagger"]),
                     version=str(body["version"]),
                     score_cutoff=float(body["score_cutoff"]),
                     tuned=score_cutoff is None,
-                    suggestions=_suggestions(body["suggestions"]),
-                    below_cutoff=_suggestions(body["below_cutoff"]),
+                    suggestions=_top_tags(body["suggestions"]),
+                    below_cutoff=_top_tags(body["below_cutoff"]),
                 )
         except (KeyError, IndexError, TypeError, ValueError):
             pass
@@ -215,8 +217,9 @@ class DemoApiClient:
             )
 
 
-def _suggestions(tags: Any) -> tuple[Suggestion, ...]:
-    return tuple(Suggestion(str(s["tag"]), float(s["score"])) for s in tags)
+def _top_tags(entries: Any) -> tuple[TopTag, ...]:
+    """The Top tags of a `POST /suggest` list of ``{"tag", "score"}`` entries."""
+    return tuple(TopTag(str(e["tag"]), float(e["score"])) for e in entries)
 
 
 def _validation_reason(body: Any) -> str:

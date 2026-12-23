@@ -21,7 +21,8 @@ from so_tagger.demo.client import (
     DemoApiClient,
     InvalidRequest,
     TaggerNotAvailable,
-    TaggerSuggestions,
+    TaggerTopTags,
+    TopTag,
 )
 
 REPOSITORY_URL: Final = "https://github.com/thomas-hinton/stackoverflow-tag-prediction"
@@ -69,7 +70,8 @@ def _ask() -> None:
 
 
 def _ask_again() -> None:
-    """Asks the new Tagger choice for the current Title; asks nothing before the first question."""
+    """Asks again for the current Title once the Tagger choice or the Score cut-off changes;
+    asks nothing before the first question."""
     if "answers" in st.session_state:
         _ask()
 
@@ -79,11 +81,17 @@ def _tagger_name(tagger: str, catalogue: Catalogue | ApiUnreachable) -> str:
     return catalogue.name(tagger) if isinstance(catalogue, Catalogue) else tagger
 
 
+def _score_bar(top_tag: TopTag, *, strong: bool) -> None:
+    """A Top tag with its Score as a bar; a Suggestion's Tag is in bold."""
+    tag = f"**{top_tag.tag}**" if strong else top_tag.tag
+    st.progress(top_tag.score, text=f"{tag} · {top_tag.score:.0%}")
+
+
 def _show_answer(tagger: str, answer: Answer, catalogue: Catalogue | ApiUnreachable) -> None:
     name = _tagger_name(tagger, catalogue)
     st.subheader(name)
     match answer:
-        case TaggerSuggestions(
+        case TaggerTopTags(
             version=version,
             score_cutoff=score_cutoff,
             tuned=tuned,
@@ -96,7 +104,7 @@ def _show_answer(tagger: str, answer: Answer, catalogue: Catalogue | ApiUnreacha
                 "Suggestions ranked by Score"
             )
             for suggestion in suggestions:
-                st.progress(suggestion.score, text=f"**{suggestion.tag}** · {suggestion.score:.0%}")
+                _score_bar(suggestion, strong=True)
             if not suggestions:
                 st.info(
                     f"No Top tag reaches the Score cut-off of {score_cutoff:.2f}: this Title may "
@@ -112,7 +120,7 @@ def _show_answer(tagger: str, answer: Answer, catalogue: Catalogue | ApiUnreacha
                 st.caption(f"Top tags below the Score cut-off of {score_cutoff:.2f}:")
                 with st.container(key=f"below-cutoff-{tagger}"):
                     for top_tag in below_cutoff:
-                        st.progress(top_tag.score, text=f"{top_tag.tag} · {top_tag.score:.0%}")
+                        _score_bar(top_tag, strong=False)
         case TaggerNotAvailable():
             st.info(f"The {name} is not available on this deployment.", icon="ℹ️")
         case ApiUnreachable(reason=reason):
