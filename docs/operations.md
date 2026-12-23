@@ -109,7 +109,7 @@ its memory at idle alone is about 360 MiB and PyTorch needs more headroom for bu
 ## The demo image
 
 [`compose.yaml`](../compose.yaml) runs a second service, `demo`: the Streamlit demo UI, a thin
-client of the API that calls only `GET /health` and `POST /suggest`. It starts once `api` is
+client of the API that calls only `GET /taggers` and `POST /suggest`. It starts once `api` is
 healthy, reaches it by service name (`SO_TAGGER_API_URL=http://api:8000`) and is published on
 <http://127.0.0.1:8501>; `SO_TAGGER_DEMO_PORT` changes the host port. Its image is
 `ghcr.io/thomas-hinton/stackoverflow-tag-prediction-demo`, tagged like the API image, so

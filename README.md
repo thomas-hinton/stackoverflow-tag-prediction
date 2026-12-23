@@ -57,22 +57,25 @@ The other settings, the image's measurements and how to build it yourself are in
 A small Streamlit page lets anyone try the Taggers in the browser, without a terminal: type a
 Title or click an example (a clear one, an ambiguous one and an off-topic one), pick the
 **Linear** tagger, the **Transformer** tagger or **Both**, and read each Suggestion list with
-its Scores and the served version. It is a thin client of the API: it calls only `GET /health`
-and `POST /suggest` and never loads a Tagger. A Tagger missing from the deployment is shown as
+its Scores and the served version. It is a thin client of the API: it calls only `GET /taggers`
+and `POST /suggest` and never loads a Tagger. The name, description and version of each Tagger
+come from the API's catalogue. A Tagger missing from the deployment is shown as
 "not available" while the other still answers; an invalid Title, or an API that is down or
 still waking up, gets a plain message.
 
-![Streamlit demo page titled StackOverflow Tag Suggestions in the Both view: the API status line,
-the Title "How do I parse JSON in Python?" entered from the clear example, the Linear, Transformer
-and Both radio with Both selected, the Suggest Tags button and three example buttons (clear,
-ambiguous, off-topic); below, two columns side by side, the Linear tagger column showing version
-dev and the Tag python with a 94% Score bar, the Transformer tagger column showing an info box
-"The Transformer tagger is not available on this deployment."; a footer maps the Linear tagger to
-the machine learning model and the Transformer tagger to the deep learning model, with links to
-the repository and the comparison
+![Streamlit demo page titled StackOverflow Tag Suggestions in the Both view: a status line
+listing the API address, the Linear tagger at version dev and the Transformer tagger as not
+available; the Title "How do I parse JSON in Python?" entered from the clear example, the Linear,
+Transformer and Both radio with Both selected, the Suggest Tags button and three example buttons
+(clear, ambiguous, off-topic); below, two columns side by side, the Linear tagger column showing
+version dev and the Tag python with a 94% Score bar, the Transformer tagger column showing an info
+box "The Transformer tagger is not available on this deployment."; a footer with one line per
+Tagger, "Linear tagger: TF-IDF and one-vs-rest logistic regression: the assignment's machine
+learning model." and "Transformer tagger: Fine-tuned DistilBERT: the assignment's deep learning
+model.", then links to the repository and the comparison
 report](docs/images/screenshots/demo-both.png)
 
-*The **Both** view: the two Taggers answer side by side, and a Tagger missing from the deployment (here the Transformer tagger) degrades to a notice while the Linear tagger still suggests `python` at 94%.*
+*The **Both** view: the status line, column headings, notice and footer all come from the Tagger catalogue (`GET /taggers`), so a Tagger missing from the deployment (here the Transformer tagger) degrades to a notice while the Linear tagger still suggests `python` at 94%.*
 
 With the API running (`uv run so-tagger serve`, or `docker compose up`), from a clone:
 
@@ -93,7 +96,7 @@ host port); its image holds no Tagger and no PyTorch
 shown as "not available", because the free plan's 512 MB of memory cannot hold PyTorch. It runs
 on Render's free plan, so it **sleeps after 15 minutes without traffic**: the first visit after
 that takes about a minute, while the page and then the API wake up. Its API answers at
-<https://so-tagger-api.onrender.com> (`/health`, `/suggest`, `/docs`).
+<https://so-tagger-api.onrender.com> (`/taggers`, `/suggest`, `/health`, `/docs`).
 
 The demo can be hosted for free on [Render](https://render.com): the
 [`render.yaml`](render.yaml) Blueprint declares the light image of the API (Linear tagger only) and
@@ -190,6 +193,22 @@ starts the API locally on the Taggers in `artifacts/`; the Docker image serves b
   fewer than five Supported tags returns all of them.
 - **422** for an empty or too long Title, an unknown `tagger`, or a `score_cutoff` outside
   [0, 1] or not a number; **503** for a Tagger that is not loaded.
+- **`GET /taggers`** is the catalogue of the Taggers: it always answers 200 and lists every
+  known Tagger kind, loaded or not, with its `kind`, display `name`, `description` (which one
+  is the machine learning model and which the deep learning model) and `loaded`, then its
+  `version`, `tuned_cutoff` and `n_supported_tags`, which are null when it is not loaded:
+
+  ```json
+  {"taggers": [
+    {"kind": "linear", "name": "Linear tagger",
+     "description": "TF-IDF and one-vs-rest logistic regression: the assignment's machine learning model.",
+     "loaded": true, "version": "v1.3.0", "tuned_cutoff": 0.3, "n_supported_tags": 86},
+    {"kind": "transformer", "name": "Transformer tagger",
+     "description": "Fine-tuned DistilBERT: the assignment's deep learning model.",
+     "loaded": false, "version": null, "tuned_cutoff": null, "n_supported_tags": null}
+  ]}
+  ```
+
 - **`GET /health`** lists each Tagger with `loaded`, `version` and `n_supported_tags`; it
   answers 200 when the Linear tagger is loaded, 503 otherwise.
 
