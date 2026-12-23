@@ -176,9 +176,10 @@ uv run so-tagger suggest --tagger transformer "How do I parse JSON in Python?"
 ```
 
 `train` tunes the Tagger's Score cut-off on the validation split (its Tuned cut-off). `suggest`
-lists the five Top tags with their Score and tells which of them are Suggestions, those whose
-Score reaches the Score cut-off; the line above the table states the Score cut-off applied.
-Choose another one in [0, 1] with `--score-cutoff`, as with the API:
+lists the five Top tags (every Supported tag when there are fewer) with their Score and tells
+which of them are Suggestions, those whose Score reaches the Score cut-off; the line above the
+table states the Score cut-off applied. Choose another one in [0, 1] with `--score-cutoff`, as
+with the API:
 
 ```bash
 uv run so-tagger suggest --score-cutoff 0.4 "How do I parse JSON in Python?"

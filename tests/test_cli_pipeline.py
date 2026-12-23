@@ -181,6 +181,11 @@ def table_rows(output: str) -> list[list[str]]:
     return [line.split() for line in lines[start:]]
 
 
+def assert_suggestion_column(rows: list[list[str]], score_cutoff: float) -> None:
+    for _, score, suggested in rows:
+        assert suggested == ("yes" if float(score) >= score_cutoff else "no")
+
+
 def test_suggest_lists_the_top_tags_at_the_tuned_cutoff_and_says_so(
     tmp_path: Path, fixture_config: Path
 ) -> None:
@@ -196,11 +201,10 @@ def test_suggest_lists_the_top_tags_at_the_tuned_cutoff_and_says_so(
     assert rows[0][0] == "python"
     scores = [float(row[1]) for row in rows]
     assert scores == sorted(scores, reverse=True)
-    for _, score, suggested in rows:
-        assert suggested == ("yes" if float(score) >= 0.25 else "no")
+    assert_suggestion_column(rows, 0.25)
 
 
-@pytest.mark.parametrize("score_cutoff", ["0.8", "0.5", "0"])
+@pytest.mark.parametrize("score_cutoff", ["0.8", "0.5"])
 def test_suggest_splits_the_same_top_tags_at_a_chosen_score_cutoff(
     tmp_path: Path, fixture_config: Path, score_cutoff: str
 ) -> None:
@@ -215,8 +219,7 @@ def test_suggest_splits_the_same_top_tags_at_a_chosen_score_cutoff(
     assert f"Score cut-off: {cutoff:.3f}, chosen (the Tuned cut-off is 0.250)" in result.output
     header, *rows = table_rows(result.output)
     assert [row[:2] for row in rows] == [row[:2] for row in tuned[1:]]
-    for _, score, suggested in rows:
-        assert suggested == ("yes" if float(score) >= cutoff else "no")
+    assert_suggestion_column(rows, cutoff)
 
 
 def test_suggest_marks_every_top_tag_at_score_cutoff_0_and_none_above_every_score(
@@ -224,6 +227,8 @@ def test_suggest_marks_every_top_tag_at_score_cutoff_0_and_none_above_every_scor
 ) -> None:
     tagger_dir = train(tmp_path, fixture_config)
     title = "Hello, how are you?"
+    scores = json.loads(invoke("suggest", title, "--tagger-dir", tagger_dir, "--json").output)
+    assert max(tag["score"] for tag in scores["suggestions"] + scores["below_cutoff"]) < 1.0
 
     everything = invoke("suggest", title, "--tagger-dir", tagger_dir, "--score-cutoff", "0")
     nothing = invoke("suggest", title, "--tagger-dir", tagger_dir, "--score-cutoff", "1")

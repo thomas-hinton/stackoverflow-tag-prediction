@@ -433,6 +433,7 @@ def _catalogue_entry(kind: TaggerKind, tagger: Tagger | None) -> TaggerCatalogue
 def suggest_response(tagger: Tagger, top: TopTags) -> SuggestResponse:
     """The `POST /suggest` response for Top tags from ``tagger``; `so-tagger suggest --json`
     prints the same, so a script can switch between the command and the API."""
+    # Validated from a dict: ``Tagger.kind`` is a ``str``, checked here against ``TaggerKind``.
     return SuggestResponse.model_validate(
         {
             "tagger": tagger.kind,
