@@ -833,7 +833,7 @@ def demo(
 ) -> None:
     """Serve the Streamlit demo UI, a thin client of a running API.
 
-    The page calls only GET /health and POST /suggest on --api-url: start the API first
+    The page calls only GET /taggers and POST /suggest on --api-url: start the API first
     (`so-tagger serve` or `docker compose up`). Needs the `demo` extra
     (`uv sync --extra demo`).
     """

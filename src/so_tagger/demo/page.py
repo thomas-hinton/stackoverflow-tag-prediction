@@ -1,7 +1,9 @@
 """The demo page, run by Streamlit (``so-tagger demo``).
 
 A viewer types a Title, picks a Tagger (or both) and sees each Suggestion list with its Scores.
-Every HTTP call goes through ``DemoApiClient``; this script only lays out its answers.
+Every HTTP call goes through ``DemoApiClient``; this script only lays out its answers. What the
+page says about each Tagger (its name, what it is, its version) comes from the API's catalogue;
+the views and the example Titles are presentation.
 """
 
 import os
@@ -13,8 +15,8 @@ import streamlit as st
 from so_tagger.demo import API_URL_ENV, DEFAULT_API_URL
 from so_tagger.demo.client import (
     Answer,
-    ApiStatus,
     ApiUnreachable,
+    Catalogue,
     DemoApiClient,
     InvalidTitle,
     TaggerNotAvailable,
@@ -24,7 +26,6 @@ from so_tagger.demo.client import (
 REPOSITORY_URL: Final = "https://github.com/thomas-hinton/stackoverflow-tag-prediction"
 REPORT_URL: Final = f"{REPOSITORY_URL}/blob/main/docs/report.md"
 
-TAGGER_NAMES: Final = {"linear": "Linear tagger", "transformer": "Transformer tagger"}
 CHOICES: Final = {
     "Linear": ("linear",),
     "Transformer": ("transformer",),
@@ -64,8 +65,14 @@ def _ask_again() -> None:
         _ask()
 
 
-def _show_answer(tagger: str, answer: Answer) -> None:
-    st.subheader(TAGGER_NAMES[tagger])
+def _tagger_name(tagger: str, catalogue: Catalogue | ApiUnreachable) -> str:
+    """The catalogue's name for ``tagger``, or its kind while the API cannot be reached."""
+    return catalogue.name(tagger) if isinstance(catalogue, Catalogue) else tagger
+
+
+def _show_answer(tagger: str, answer: Answer, catalogue: Catalogue | ApiUnreachable) -> None:
+    name = _tagger_name(tagger, catalogue)
+    st.subheader(name)
     match answer:
         case TaggerSuggestions(version=version, suggestions=suggestions):
             st.caption(f"Version `{version}`, Suggestions ranked by Score")
@@ -82,7 +89,7 @@ def _show_answer(tagger: str, answer: Answer) -> None:
                     "off-topic."
                 )
         case TaggerNotAvailable():
-            st.info(f"The {TAGGER_NAMES[tagger]} is not available on this deployment.", icon="ℹ️")
+            st.info(f"The {name} is not available on this deployment.", icon="ℹ️")
         case ApiUnreachable(reason=reason):
             st.error(
                 "No usable answer from the API right now. If it is hosted on a free service it "
@@ -91,7 +98,7 @@ def _show_answer(tagger: str, answer: Answer) -> None:
             )
 
 
-def _show_answers(answers: Mapping[str, Answer]) -> None:
+def _show_answers(answers: Mapping[str, Answer], catalogue: Catalogue | ApiUnreachable) -> None:
     with st.container(key="answers"):
         invalid = next((a for a in answers.values() if isinstance(a, InvalidTitle)), None)
         if invalid is not None:  # the same reason for every Tagger: say it once
@@ -100,11 +107,11 @@ def _show_answers(answers: Mapping[str, Answer]) -> None:
         columns = st.columns(len(answers), gap="large")
         for column, (tagger, answer) in zip(columns, answers.items(), strict=True):
             with column:
-                _show_answer(tagger, answer)
+                _show_answer(tagger, answer, catalogue)
 
 
-def _show_status(status: ApiStatus | ApiUnreachable, api_url: str) -> None:
-    if isinstance(status, ApiUnreachable):
+def _show_status(catalogue: Catalogue | ApiUnreachable, api_url: str) -> None:
+    if isinstance(catalogue, ApiUnreachable):
         st.error(
             f"The API at `{api_url}` cannot be reached: it may be stopped, or waking up. "
             "Suggestions will be retried when you ask.",
@@ -112,20 +119,21 @@ def _show_status(status: ApiStatus | ApiUnreachable, api_url: str) -> None:
         )
         return
     served = [
-        f"{TAGGER_NAMES[kind]} `{version}`" if version else f"{TAGGER_NAMES[kind]}: not available"
-        for kind, version in status.versions.items()
-        if kind in TAGGER_NAMES
+        f"{t.name} `{t.version}`" if t.version else f"{t.name}: not available"
+        for t in catalogue.taggers
     ]
     st.caption(f"API `{api_url}` · " + " · ".join(served))
 
 
-def _footer() -> None:
+def _footer(catalogue: Catalogue | ApiUnreachable) -> None:
     st.divider()
-    st.caption(
-        "The **Linear tagger** (TF-IDF and logistic regression) is the assignment's machine "
-        "learning model; the **Transformer tagger** (fine-tuned DistilBERT) is its deep learning "
-        f"model. [Repository]({REPOSITORY_URL}) · [Comparison report]({REPORT_URL})"
+    about = (
+        [f"**{t.name}**: {t.description}" for t in catalogue.taggers]
+        if isinstance(catalogue, Catalogue)
+        else []
     )
+    links = f"[Repository]({REPOSITORY_URL}) · [Comparison report]({REPORT_URL})"
+    st.caption("\n\n".join([*about, links]))
 
 
 def main() -> None:
@@ -137,8 +145,8 @@ def main() -> None:
     st.write("Type the Title of a StackOverflow Question: the Taggers suggest up to five Tags.")
 
     with st.spinner(WAKING_UP):
-        status = client.health()
-    _show_status(status, api_url)
+        catalogue = client.catalogue()
+    _show_status(catalogue, api_url)
 
     st.text_input(
         "Title",
@@ -158,13 +166,13 @@ def main() -> None:
 
     if st.session_state.pop("ask", False):
         title = st.session_state.get("title", "")
-        known = status if isinstance(status, ApiStatus) else None
+        known = catalogue if isinstance(catalogue, Catalogue) else None
         with st.spinner(WAKING_UP):
             st.session_state.answers = client.suggest(title, CHOICES[choice], known)
     if "answers" in st.session_state:
-        _show_answers(st.session_state.answers)
+        _show_answers(st.session_state.answers, catalogue)
 
-    _footer()
+    _footer(catalogue)
 
 
 main()

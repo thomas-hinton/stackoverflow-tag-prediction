@@ -19,7 +19,14 @@ from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from so_tagger import __version__
-from so_tagger.api import MAX_TITLE_LENGTH, TaggerKind, create_app, load_taggers
+from so_tagger.api import (
+    MAX_TITLE_LENGTH,
+    TAGGER_DESCRIPTIONS,
+    TAGGER_NAMES,
+    TaggerKind,
+    create_app,
+    load_taggers,
+)
 from so_tagger.cli import app as cli_app
 from so_tagger.config import ProjectConfig
 from so_tagger.domain import Question
@@ -605,3 +612,75 @@ def test_serve_starts_without_a_tagger_and_reports_it_unhealthy(
     assert result.exit_code == 0, result.output
     assert "No linear Tagger" in result.output
     assert TestClient(served["app"]).get("/health").status_code == 503
+
+
+def test_the_catalogue_lists_both_loaded_taggers_with_what_they_serve(
+    client_with_both: TestClient,
+) -> None:
+    response = client_with_both.get("/taggers")
+
+    assert response.status_code == 200
+    entries = response.json()["taggers"]
+    assert [entry["kind"] for entry in entries] == ["linear", "transformer"]
+    for entry in entries:
+        assert entry["loaded"] is True
+        assert entry["version"] == RELEASE_TAG
+        assert entry["n_supported_tags"] == len(FIXTURE_SUPPORTED_TAGS)
+        assert 0.0 <= entry["tuned_cutoff"] <= 1.0
+    linear, transformer = entries
+    assert linear["name"] == "Linear tagger"
+    assert "machine learning model" in linear["description"]
+    assert transformer["name"] == "Transformer tagger"
+    assert "deep learning model" in transformer["description"]
+
+
+NOT_LOADED = {"loaded": False, "version": None, "tuned_cutoff": None, "n_supported_tags": None}
+
+
+def test_the_catalogue_lists_an_unloaded_tagger_with_null_values(client: TestClient) -> None:
+    response = client.get("/taggers")
+
+    assert response.status_code == 200
+    linear, transformer = response.json()["taggers"]
+    assert linear["loaded"] is True
+    assert linear["version"] == RELEASE_TAG
+    assert transformer["kind"] == "transformer"
+    assert transformer["name"] == "Transformer tagger"
+    assert {k: transformer[k] for k in NOT_LOADED} == NOT_LOADED
+
+
+def test_the_catalogue_echoes_the_tuned_cutoff_of_the_tagger(fixed_client: TestClient) -> None:
+    linear = fixed_client.get("/taggers").json()["taggers"][0]
+
+    assert linear["tuned_cutoff"] == FIXED_TUNED_CUTOFF
+    assert linear["n_supported_tags"] == len(FIXED_SCORES)
+
+
+def test_the_catalogue_answers_without_any_tagger_loaded(
+    client_without_taggers: TestClient,
+) -> None:
+    response = client_without_taggers.get("/taggers")
+
+    assert response.status_code == 200
+    entries = response.json()["taggers"]
+    assert [entry["kind"] for entry in entries] == ["linear", "transformer"]
+    assert all({k: entry[k] for k in NOT_LOADED} == NOT_LOADED for entry in entries)
+
+
+def test_every_known_kind_has_a_name_and_a_description() -> None:
+    assert tuple(TAGGER_NAMES) == TAGGER_KINDS
+    assert tuple(TAGGER_DESCRIPTIONS) == TAGGER_KINDS
+
+
+def test_the_openapi_schema_documents_the_catalogue(client: TestClient) -> None:
+    schema = client.get("/openapi.json").json()
+
+    assert "/taggers" in schema["paths"]
+    components = schema["components"]["schemas"]
+    example = components["TaggerCatalogue"]["examples"][0]
+    for entry in example["taggers"]:
+        assert set(entry) == set(components["TaggerDescription"]["properties"])
+    assert [entry["kind"] for entry in example["taggers"]] == list(TAGGER_KINDS)
+    for name in ("TaggerCatalogue", "TaggerDescription"):
+        for field in components[name]["properties"].values():
+            assert field.get("description"), (name, field)

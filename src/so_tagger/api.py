@@ -43,8 +43,25 @@ listed below the cut-off. The caller may choose the Score cut-off, in [0, 1]; ot
 Tagger's Tuned cut-off, tuned on the validation split for the best micro-F1, applies. No
 Suggestion is forced, so the Suggestion list may be empty.
 
+`GET /taggers` is the catalogue of the Taggers: for every known kind, its name, what it is,
+whether it is loaded and, when it is, its version, its Tuned cut-off and its number of
+Supported tags.
+
 `GET /health` tells which Taggers are loaded and which version of each is served.
 """
+
+TAGGER_NAMES: Final[dict[str, str]] = {
+    "linear": "Linear tagger",
+    "transformer": "Transformer tagger",
+}
+"""The display name of every Tagger kind; a test keeps its keys in sync with ``TAGGER_KINDS``."""
+TAGGER_DESCRIPTIONS: Final[dict[str, str]] = {
+    "linear": (
+        "TF-IDF and one-vs-rest logistic regression: the assignment's machine learning model."
+    ),
+    "transformer": "Fine-tuned DistilBERT: the assignment's deep learning model.",
+}
+"""What every Tagger kind is. It belongs to the API, not to the Tagger archive."""
 
 
 class SuggestRequest(BaseModel):
@@ -216,6 +233,76 @@ class HealthResponse(BaseModel):
     taggers: dict[str, TaggerStatus] = Field(description="Status of every known Tagger kind.")
 
 
+class TaggerDescription(BaseModel):
+    """One Tagger kind in the catalogue: what it is and, when loaded, what it serves."""
+
+    kind: TaggerKind = Field(description="The Tagger kind, as `POST /suggest` takes it.")
+    name: str = Field(description="Display name of the Tagger.", examples=["Linear tagger"])
+    description: str = Field(
+        description="What the Tagger is, and which model of the assignment it stands for."
+    )
+    loaded: bool = Field(description="Whether this Tagger answers `POST /suggest`.")
+    version: str | None = Field(
+        description=(
+            f"Version of the loaded Tagger: its Release tag, or '{DEV_VERSION}' outside a "
+            "Release; null when not loaded."
+        )
+    )
+    tuned_cutoff: float | None = Field(
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Tuned cut-off of the loaded Tagger, the Score cut-off `POST /suggest` applies "
+            "when the request chooses none; null when not loaded."
+        ),
+    )
+    n_supported_tags: int | None = Field(
+        ge=0,
+        description="Number of Supported tags the loaded Tagger can suggest; null when not loaded.",
+    )
+
+
+class TaggerCatalogue(BaseModel):
+    """Every known Tagger kind, loaded or not, in a fixed order.
+
+    The example shows both Taggers loaded: OpenAPI drops null values from examples, so an
+    unloaded entry would lose its null ``version``, ``tuned_cutoff`` and ``n_supported_tags``.
+    """
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "taggers": [
+                        {
+                            "kind": "linear",
+                            "name": TAGGER_NAMES["linear"],
+                            "description": TAGGER_DESCRIPTIONS["linear"],
+                            "loaded": True,
+                            "version": "v1.3.0",
+                            "tuned_cutoff": 0.3,
+                            "n_supported_tags": 86,
+                        },
+                        {
+                            "kind": "transformer",
+                            "name": TAGGER_NAMES["transformer"],
+                            "description": TAGGER_DESCRIPTIONS["transformer"],
+                            "loaded": True,
+                            "version": "v1.3.0",
+                            "tuned_cutoff": 0.25,
+                            "n_supported_tags": 86,
+                        },
+                    ]
+                }
+            ]
+        }
+    )
+
+    taggers: list[TaggerDescription] = Field(
+        description="One entry per known Tagger kind, whether or not it is loaded."
+    )
+
+
 class ErrorResponse(BaseModel):
     detail: str = Field(description="What went wrong.")
 
@@ -302,7 +389,38 @@ def create_app(taggers: Mapping[str, Tagger]) -> FastAPI:
             status_code=status.HTTP_200_OK if healthy else status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
+    @app.get(
+        "/taggers",
+        response_model=TaggerCatalogue,
+        summary="Describe every known Tagger",
+    )
+    def catalogue() -> TaggerCatalogue:
+        """The catalogue of every known Tagger kind; always 200, even with no Tagger loaded."""
+        return TaggerCatalogue(
+            taggers=[_tagger_description(kind, taggers.get(kind)) for kind in TAGGER_KINDS]
+        )
+
     return app
+
+
+def _tagger_description(kind: str, tagger: Tagger | None) -> TaggerDescription:
+    served = (
+        (tagger.metadata.version, tagger.score_cutoff, len(tagger.supported_tags))
+        if tagger is not None
+        else (None, None, None)
+    )
+    version, tuned_cutoff, n_supported_tags = served
+    return TaggerDescription.model_validate(
+        {
+            "kind": kind,
+            "name": TAGGER_NAMES[kind],
+            "description": TAGGER_DESCRIPTIONS[kind],
+            "loaded": tagger is not None,
+            "version": version,
+            "tuned_cutoff": tuned_cutoff,
+            "n_supported_tags": n_supported_tags,
+        }
+    )
 
 
 def _response_tags(suggestions: tuple[Suggestion, ...]) -> list[SuggestionModel]:

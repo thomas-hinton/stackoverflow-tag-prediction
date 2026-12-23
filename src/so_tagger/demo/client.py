@@ -4,7 +4,7 @@ The client takes an HTTP client already pointed at the API (an ``httpx.Client`` 
 so tests hand it FastAPI's test client around the real application.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
@@ -51,20 +51,45 @@ class InvalidTitle:
 
 @dataclass(frozen=True, slots=True)
 class TaggerNotAvailable:
-    """The Tagger is not loaded on this deployment (503, or not loaded per ``/health``)."""
+    """The Tagger is not loaded on this deployment (503, or not loaded per ``/taggers``)."""
 
     tagger: str
 
 
 @dataclass(frozen=True, slots=True)
-class ApiStatus:
-    """What ``GET /health`` reports: the served version of each known Tagger, None if not loaded."""
+class TaggerEntry:
+    """One Tagger of the catalogue: its kind, display name, what it is, and its served version.
 
-    versions: Mapping[str, str | None]
+    ``version`` is None when the Tagger is not loaded on this deployment.
+    """
 
-    def not_available(self, taggers: Sequence[str]) -> dict[str, TaggerNotAvailable]:
+    kind: str
+    name: str
+    description: str
+    version: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Catalogue:
+    """What ``GET /taggers`` reports: every known Tagger, loaded or not, in the API's order."""
+
+    taggers: tuple[TaggerEntry, ...]
+
+    def name(self, kind: str) -> str:
+        """The display name of the Tagger ``kind``, or the kind itself if the catalogue lacks it."""
+        entry = self._entry(kind)
+        return entry.name if entry is not None else kind
+
+    def not_available(self, kinds: Sequence[str]) -> dict[str, TaggerNotAvailable]:
         """The requested Taggers that this deployment does not serve."""
-        return {t: TaggerNotAvailable(t) for t in taggers if self.versions.get(t) is None}
+        return {kind: TaggerNotAvailable(kind) for kind in kinds if self._version(kind) is None}
+
+    def _version(self, kind: str) -> str | None:
+        entry = self._entry(kind)
+        return entry.version if entry is not None else None
+
+    def _entry(self, kind: str) -> TaggerEntry | None:
+        return next((entry for entry in self.taggers if entry.kind == kind), None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +108,7 @@ _PYDANTIC_PREFIX = "Value error, "
 
 
 class DemoApiClient:
-    """Calls ``GET /health`` and ``POST /suggest``; never raises on a network or API failure."""
+    """Calls ``GET /taggers`` and ``POST /suggest``; never raises on a network or API failure."""
 
     def __init__(self, http: HttpClient) -> None:
         self._http = http
@@ -93,31 +118,40 @@ class DemoApiClient:
         """A client of the API at ``base_url``."""
         return cls(httpx.Client(base_url=base_url, timeout=timeout))
 
-    def health(self) -> ApiStatus | ApiUnreachable:
-        """Which Taggers the API serves. A 503 still carries the status of every Tagger."""
-        answer = self._call("GET", "/health")
+    def catalogue(self) -> Catalogue | ApiUnreachable:
+        """Every Tagger the API knows, with its name, description and served version."""
+        answer = self._call("GET", "/taggers")
         if isinstance(answer, ApiUnreachable):
             return answer
-        _, body = answer
+        status_code, body = answer
         try:
-            return ApiStatus(
-                {
-                    str(kind): str(status["version"]) if status["loaded"] else None
-                    for kind, status in body["taggers"].items()
-                }
-            )
-        except (KeyError, TypeError, AttributeError):
-            return ApiUnreachable("GET /health answered something that is not the API's status.")
+            if status_code == httpx.codes.OK:
+                return Catalogue(
+                    tuple(
+                        TaggerEntry(
+                            kind=str(entry["kind"]),
+                            name=str(entry["name"]),
+                            description=str(entry["description"]),
+                            version=str(entry["version"]) if entry["loaded"] else None,
+                        )
+                        for entry in body["taggers"]
+                    )
+                )
+        except (KeyError, TypeError):
+            pass
+        return ApiUnreachable(
+            f"GET /taggers answered status {status_code} without the API's catalogue."
+        )
 
     def suggest(
-        self, title: str, taggers: Sequence[str], status: ApiStatus | None = None
+        self, title: str, taggers: Sequence[str], catalogue: Catalogue | None = None
     ) -> dict[str, Answer]:
         """The answer of each requested Tagger for ``title``, keyed by Tagger kind, in order.
 
-        With the ``status`` read from ``health``, a Tagger it reports as not loaded is not
-        asked: it is not available on this deployment.
+        With the ``catalogue`` read from ``catalogue``, a Tagger it reports as not loaded is
+        not asked: it is not available on this deployment.
         """
-        skipped = status.not_available(taggers) if status is not None else {}
+        skipped = catalogue.not_available(taggers) if catalogue is not None else {}
         return {
             tagger: skipped.get(tagger) or self._suggest_one(title, tagger) for tagger in taggers
         }

@@ -14,10 +14,11 @@ from fastapi.testclient import TestClient
 
 from so_tagger.api import MAX_TITLE_LENGTH, create_app
 from so_tagger.demo.client import (
-    ApiStatus,
     ApiUnreachable,
+    Catalogue,
     DemoApiClient,
     InvalidTitle,
+    TaggerEntry,
     TaggerNotAvailable,
     TaggerSuggestions,
 )
@@ -77,22 +78,56 @@ def test_a_tagger_not_loaded_is_not_available_while_the_other_still_answers(
     assert answers["transformer"] == TaggerNotAvailable("transformer")
 
 
-def test_health_tells_which_taggers_are_loaded_and_their_version(
+def test_the_catalogue_gives_every_tagger_with_its_name_description_and_version(
     demo_client: DemoApiClient,
 ) -> None:
-    status = demo_client.health()
+    catalogue = demo_client.catalogue()
 
-    assert isinstance(status, ApiStatus)
-    assert status.versions == {"linear": RELEASE_TAG, "transformer": None}
-    assert status.not_available(["linear", "transformer"]) == {
+    assert isinstance(catalogue, Catalogue)
+    linear, transformer = catalogue.taggers
+    assert linear.kind == "linear"
+    assert linear.name == "Linear tagger"
+    assert "machine learning model" in linear.description
+    assert linear.version == RELEASE_TAG
+    assert transformer.kind == "transformer"
+    assert transformer.name == "Transformer tagger"
+    assert "deep learning model" in transformer.description
+    assert transformer.version is None
+    assert catalogue.not_available(["linear", "transformer"]) == {
         "transformer": TaggerNotAvailable("transformer")
     }
 
 
-def test_health_still_answers_when_the_default_tagger_is_not_loaded() -> None:
-    status = DemoApiClient(TestClient(create_app({}))).health()
+def test_the_catalogue_names_a_tagger_by_its_kind_when_it_does_not_list_it() -> None:
+    catalogue = Catalogue((TaggerEntry("linear", "Linear tagger", "A model.", None),))
 
-    assert status == ApiStatus({"linear": None, "transformer": None})
+    assert catalogue.name("linear") == "Linear tagger"
+    assert catalogue.name("other") == "other"
+    assert catalogue.not_available(["other"]) == {"other": TaggerNotAvailable("other")}
+
+
+def test_the_catalogue_still_answers_when_no_tagger_is_loaded() -> None:
+    catalogue = DemoApiClient(TestClient(create_app({}))).catalogue()
+
+    assert isinstance(catalogue, Catalogue)
+    assert [(t.kind, t.version) for t in catalogue.taggers] == [
+        ("linear", None),
+        ("transformer", None),
+    ]
+
+
+def not_a_catalogue(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(200, json={"taggers": [{"kind": "linear"}]}, request=request)
+
+
+def test_an_answer_that_is_not_a_catalogue_is_reported_as_unreachable() -> None:
+    http = httpx.Client(base_url="http://api.test", transport=httpx.MockTransport(not_a_catalogue))
+
+    with http:
+        catalogue = DemoApiClient(http).catalogue()
+
+    assert isinstance(catalogue, ApiUnreachable)
+    assert "GET /taggers" in catalogue.reason
 
 
 def closed_port_url() -> str:
@@ -129,15 +164,15 @@ def test_an_unreachable_api_is_reported_without_raising(
     with make_http() as http:
         client = DemoApiClient(http)
 
-        status = client.health()
+        catalogue = client.catalogue()
         answers = client.suggest(TITLE, ["linear", "transformer"])
 
-    assert isinstance(status, ApiUnreachable)
-    assert status.reason
+    assert isinstance(catalogue, ApiUnreachable)
+    assert catalogue.reason
     assert all(isinstance(answer, ApiUnreachable) for answer in answers.values())
 
 
-def test_a_tagger_reported_not_loaded_by_health_is_not_asked(
+def test_a_tagger_the_catalogue_reports_not_loaded_is_not_asked(
     released_linear_tagger: Tagger,
 ) -> None:
     asked: list[str] = []
@@ -149,12 +184,12 @@ def test_a_tagger_reported_not_loaded_by_health_is_not_asked(
         return await call_next(request)
 
     client = DemoApiClient(TestClient(api))
-    status = client.health()
-    assert isinstance(status, ApiStatus)
+    catalogue = client.catalogue()
+    assert isinstance(catalogue, Catalogue)
 
-    answers = client.suggest(TITLE, ["linear", "transformer"], status)
+    answers = client.suggest(TITLE, ["linear", "transformer"], catalogue)
 
     assert isinstance(answers["linear"], TaggerSuggestions)
     assert answers["transformer"] == TaggerNotAvailable("transformer")
     assert list(answers) == ["linear", "transformer"]
-    assert asked == ["/health", "/suggest"]
+    assert asked == ["/taggers", "/suggest"]
