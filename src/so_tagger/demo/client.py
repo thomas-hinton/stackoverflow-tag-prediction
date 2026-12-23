@@ -32,19 +32,24 @@ class Suggestion:
 
 @dataclass(frozen=True, slots=True)
 class TaggerSuggestions:
-    """The Suggestion list of one Tagger for the Title, with the Tagger and its served version.
+    """The Top tags of one Tagger for the Title, split at the Score cut-off the API applied.
 
-    Suggestions are ranked by descending Score, as the API returns them.
+    ``tuned`` tells whether that Score cut-off is the Tagger's Tuned cut-off, which applies when
+    the request chooses none. The Suggestions reach it, the Top tags in ``below_cutoff`` do
+    not; both are ranked by descending Score, as the API returns them.
     """
 
     tagger: str
     version: str
+    score_cutoff: float
+    tuned: bool
     suggestions: tuple[Suggestion, ...]
+    below_cutoff: tuple[Suggestion, ...]
 
 
 @dataclass(frozen=True, slots=True)
-class InvalidTitle:
-    """The API refused the Title (422); ``reason`` says why, in plain words."""
+class InvalidRequest:
+    """The API refused the Title or the Score cut-off (422); ``reason`` says why, in plain words."""
 
     reason: str
 
@@ -100,7 +105,7 @@ class ApiUnreachable:
     reason: str
 
 
-Answer = TaggerSuggestions | InvalidTitle | TaggerNotAvailable | ApiUnreachable
+Answer = TaggerSuggestions | InvalidRequest | TaggerNotAvailable | ApiUnreachable
 
 REQUEST_TIMEOUT_SECONDS: Final = 60.0
 """Long enough for a free hosted service to wake up before it answers."""
@@ -145,35 +150,45 @@ class DemoApiClient:
         )
 
     def suggest(
-        self, title: str, taggers: Sequence[str], catalogue: Catalogue | None = None
+        self,
+        title: str,
+        taggers: Sequence[str],
+        catalogue: Catalogue | None = None,
+        score_cutoff: float | None = None,
     ) -> dict[str, Answer]:
         """The answer of each requested Tagger for ``title``, keyed by Tagger kind, in order.
 
+        Every Tagger asked applies ``score_cutoff``, or its own Tuned cut-off when it is None.
         Given the Tagger catalogue the API returned, a Tagger it reports as not loaded is not
         asked: it is not available on this deployment.
         """
         skipped = catalogue.not_available(taggers) if catalogue is not None else {}
         return {
-            tagger: skipped.get(tagger) or self._suggest_one(title, tagger) for tagger in taggers
+            tagger: skipped.get(tagger) or self._suggest_one(title, tagger, score_cutoff)
+            for tagger in taggers
         }
 
-    def _suggest_one(self, title: str, tagger: str) -> Answer:
-        answer = self._call("POST", "/suggest", json={"title": title, "tagger": tagger})
+    def _suggest_one(self, title: str, tagger: str, score_cutoff: float | None) -> Answer:
+        request: dict[str, Any] = {"title": title, "tagger": tagger}
+        if score_cutoff is not None:
+            request["score_cutoff"] = score_cutoff
+        answer = self._call("POST", "/suggest", json=request)
         if isinstance(answer, ApiUnreachable):
             return answer
         status_code, body = answer
         try:
             if status_code == httpx.codes.UNPROCESSABLE_ENTITY:
-                return InvalidTitle(_validation_reason(body))
+                return InvalidRequest(_validation_reason(body))
             if status_code == httpx.codes.SERVICE_UNAVAILABLE:
                 return TaggerNotAvailable(tagger)
             if status_code == httpx.codes.OK:
                 return TaggerSuggestions(
                     tagger=str(body["tagger"]),
                     version=str(body["version"]),
-                    suggestions=tuple(
-                        Suggestion(str(s["tag"]), float(s["score"])) for s in body["suggestions"]
-                    ),
+                    score_cutoff=float(body["score_cutoff"]),
+                    tuned=score_cutoff is None,
+                    suggestions=_suggestions(body["suggestions"]),
+                    below_cutoff=_suggestions(body["below_cutoff"]),
                 )
         except (KeyError, IndexError, TypeError, ValueError):
             pass
@@ -200,6 +215,17 @@ class DemoApiClient:
             )
 
 
+def _suggestions(tags: Any) -> tuple[Suggestion, ...]:
+    return tuple(Suggestion(str(s["tag"]), float(s["score"])) for s in tags)
+
+
 def _validation_reason(body: Any) -> str:
-    """The first validation message of a FastAPI 422 body, without Pydantic's prefix."""
-    return str(body["detail"][0]["msg"]).removeprefix(_PYDANTIC_PREFIX)
+    """The first validation error of a FastAPI 422 body, in plain words.
+
+    A Score cut-off out of range is stated with the value sent; any other error, such as an
+    invalid Title, is Pydantic's message without its prefix.
+    """
+    error = body["detail"][0]
+    if error["loc"][-1] == "score_cutoff":
+        return f"The Score cut-off must be between 0 and 1 (got {error['input']})."
+    return str(error["msg"]).removeprefix(_PYDANTIC_PREFIX)

@@ -28,19 +28,23 @@ actions = [
   { wait_for = "#operations-default-suggest_suggest_post .opblock-section-request-body :text('Minimum Score, in [0, 1]')" },
 ]
 
-# The demo UI's "Both" view after clicking an example Title. The fixture API serves only the
-# Linear tagger: the Transformer column shows how a Tagger missing from a deployment looks.
+# The demo UI's "Both" view after clicking an example Title, with the Tuned cut-offs unticked
+# so the Score cut-off slider shows. The fixture API serves only the Linear tagger: the
+# Transformer column shows how a Tagger missing from a deployment looks.
 [[capture]]
 name = "demo-both"
 url = "/"
 server = "demo"
-viewport = { width = 1280, height = 1100 }
+viewport = { width = 1280, height = 1500 }
 selector = "[data-testid='stMainBlockContainer']"
 actions = [
   { wait_for = "label:has-text('Both')" },
   { click = "label:has-text('Both')" },
+  { click = "label:has-text('Use each Tagger')" },
+  { wait_for = "[data-testid='stSlider']" },
   { click = "button:has-text('How do I parse JSON in Python?')" },
-  { wait_for = ".st-key-answers [data-testid='stProgress']" },
+  { wait_for = ".st-key-below-cutoff-linear [data-testid='stProgress']" },
+  { wait_for = "a:has-text('Comparison report')" },
 ]
 
 # Public GitHub pages shown in section 8 of the comparison report (docs/report.md).
