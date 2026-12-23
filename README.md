@@ -63,17 +63,19 @@ come from the API's catalogue. A Tagger missing from the deployment is shown as
 "not available" while the other still answers; an invalid Title, or an API that is down or
 still waking up, gets a plain message.
 
-![Streamlit demo page titled StackOverflow Tag Suggestions in the Both view: the API status line,
-the Title "How do I parse JSON in Python?" entered from the clear example, the Linear, Transformer
-and Both radio with Both selected, the Suggest Tags button and three example buttons (clear,
-ambiguous, off-topic); below, two columns side by side, the Linear tagger column showing version
-dev and the Tag python with a 94% Score bar, the Transformer tagger column showing an info box
-"The Transformer tagger is not available on this deployment."; a footer maps the Linear tagger to
-the machine learning model and the Transformer tagger to the deep learning model, with links to
-the repository and the comparison
+![Streamlit demo page titled StackOverflow Tag Suggestions in the Both view: a status line
+listing the API address, the Linear tagger at version dev and the Transformer tagger as not
+available; the Title "How do I parse JSON in Python?" entered from the clear example, the Linear,
+Transformer and Both radio with Both selected, the Suggest Tags button and three example buttons
+(clear, ambiguous, off-topic); below, two columns side by side, the Linear tagger column showing
+version dev and the Tag python with a 94% Score bar, the Transformer tagger column showing an info
+box "The Transformer tagger is not available on this deployment."; a footer with one line per
+Tagger, "Linear tagger: TF-IDF and one-vs-rest logistic regression: the assignment's machine
+learning model." and "Transformer tagger: Fine-tuned DistilBERT: the assignment's deep learning
+model.", then links to the repository and the comparison
 report](docs/images/screenshots/demo-both.png)
 
-*The **Both** view: the two Taggers answer side by side, and a Tagger missing from the deployment (here the Transformer tagger) degrades to a notice while the Linear tagger still suggests `python` at 94%.*
+*The **Both** view: the status line, column headings, notice and footer all come from the Tagger catalogue (`GET /taggers`), so a Tagger missing from the deployment (here the Transformer tagger) degrades to a notice while the Linear tagger still suggests `python` at 94%.*
 
 With the API running (`uv run so-tagger serve`, or `docker compose up`), from a clone:
 
