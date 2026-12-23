@@ -13,7 +13,7 @@ import typer
 import uvicorn
 
 from so_tagger import __version__
-from so_tagger.api import create_app, load_taggers
+from so_tagger.api import create_app, load_taggers, suggest_response
 from so_tagger.collection import (
     API_URL,
     KEYLESS_QUOTA,
@@ -42,7 +42,7 @@ from so_tagger.demo import (
     streamlit_command,
 )
 from so_tagger.doc_blocks import DocsError, render_documents, write_documents
-from so_tagger.domain import SuggestionList
+from so_tagger.domain import TopTags
 from so_tagger.evaluation import (
     EvaluationError,
     current_git_commit,
@@ -102,6 +102,12 @@ def _known_split(name: str) -> str:
             f"Unknown split '{name}'; expected one of: {', '.join(SPLIT_NAMES)}."
         )
     return name
+
+
+def _score_cutoff_in_range(score_cutoff: float | None) -> float | None:
+    if score_cutoff is not None and not 0.0 <= score_cutoff <= 1.0:  # also rejects NaN
+        raise typer.BadParameter(f"The Score cut-off must be in [0, 1], got {score_cutoff}.")
+    return score_cutoff
 
 
 def _non_empty_title(title: str) -> str:
@@ -865,20 +871,43 @@ def suggest(
         Path | None,
         typer.Option(help="Tagger directory written by `train`. Defaults to artifacts/<tagger>."),
     ] = None,
+    score_cutoff: Annotated[
+        float | None,
+        typer.Option(
+            help=(
+                "Minimum Score, in [0, 1], a Top tag needs to become a Suggestion. "
+                "Defaults to the Tagger's Tuned cut-off."
+            ),
+            callback=_score_cutoff_in_range,
+            show_default=False,
+        ),
+    ] = None,
     as_json: Annotated[
-        bool, typer.Option("--json", help="Print the Suggestion list as JSON.")
+        bool,
+        typer.Option(
+            "--json",
+            help="Print the POST /suggest response of the API as JSON: tagger, version, "
+            "score_cutoff, suggestions and below_cutoff.",
+        ),
     ] = False,
 ) -> None:
-    """Print the ranked Suggestion list for a Title at the Tuned cut-off, with each Score."""
+    """Print the Top tags of a Title, ranked by Score, and which of them are Suggestions.
+
+    A Top tag is a Suggestion when its Score reaches the Score cut-off: the one chosen with
+    --score-cutoff, or the Tagger's Tuned cut-off. A line above the table states the Score
+    cut-off applied and whether it is the Tuned cut-off. With --json, the output is the
+    response of the API's POST /suggest for the same Title, Tagger and Score cut-off.
+    """
     with _user_errors():
         loaded = load_tagger(tagger_dir or DEFAULT_TAGGERS_DIR / tagger, kind=tagger)
-        suggestions = loaded.suggest(title)
+        top = loaded.top_tags(title, score_cutoff)
     if as_json:
-        typer.echo(_as_json(suggestions))
-    elif not suggestions:
-        typer.echo(f"No Tag reaches the Tuned cut-off ({loaded.score_cutoff:.3f}).")
+        typer.echo(suggest_response(loaded, top).model_dump_json(indent=2))
     else:
-        typer.echo(_as_table(suggestions))
+        typer.echo(
+            _cutoff_line(top.score_cutoff, loaded.score_cutoff, chosen=score_cutoff is not None)
+        )
+        typer.echo(_as_table(top))
 
 
 def _json_text(report: object) -> str:
@@ -890,12 +919,19 @@ def _write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _as_json(suggestions: SuggestionList) -> str:
-    return json.dumps([{"tag": s.tag, "score": s.score} for s in suggestions], indent=2)
+def _cutoff_line(applied: float, tuned: float, *, chosen: bool) -> str:
+    if chosen:
+        return f"Score cut-off: {applied:.3f}, chosen (the Tuned cut-off is {tuned:.3f})"
+    return f"Score cut-off: {applied:.3f}, the Tuned cut-off"
 
 
-def _as_table(suggestions: SuggestionList) -> str:
-    width = max(len("Tag"), *(len(s.tag) for s in suggestions))
-    rows = [f"{'Tag':<{width}}  Score"]
-    rows += [f"{s.tag:<{width}}  {s.score:.3f}" for s in suggestions]
+def _as_table(top: TopTags) -> str:
+    """The Top tags with their Score and whether each one is a Suggestion."""
+    ranked = [(s, True) for s in top.suggestions] + [(s, False) for s in top.below_cutoff]
+    width = max(len("Tag"), *(len(s.tag) for s, _ in ranked))
+    rows = [f"{'Tag':<{width}}  Score  Suggestion"]
+    rows += [
+        f"{s.tag:<{width}}  {s.score:.3f}  {'yes' if suggested else 'no'}"
+        for s, suggested in ranked
+    ]
     return "\n".join(rows)

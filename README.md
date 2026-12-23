@@ -157,9 +157,13 @@ uv run so-tagger evaluate                 # -> metrics/linear-test.json
 ```
 
 ```text
-Tag     Score
-python  1.000
-json    0.990
+Score cut-off: 0.450, the Tuned cut-off
+Tag     Score  Suggestion
+python  1.000  yes
+json    0.990  yes
+xml     0.425  no
+html    0.160  no
+iphone  0.102  no
 ```
 
 The Transformer tagger needs the `transformer` extra (CPU-only PyTorch and `transformers`, about
@@ -171,12 +175,32 @@ uv run so-tagger train --tagger transformer       # -> artifacts/transformer/
 uv run so-tagger suggest --tagger transformer "How do I parse JSON in Python?"
 ```
 
-`train` tunes the Tagger's Score cut-off on the validation split (its Tuned cut-off); `suggest`
-prints the Suggestions at that cut-off, or a line saying that no Tag reaches it. `evaluate` measures it on the
+`train` tunes the Tagger's Score cut-off on the validation split (its Tuned cut-off). `suggest`
+lists the five Top tags (every Supported tag when there are fewer) with their Score and tells
+which of them are Suggestions, those whose Score reaches the Score cut-off; the line above the
+table states the Score cut-off applied. Choose another one in [0, 1] with `--score-cutoff`, as
+with the API:
+
+```bash
+uv run so-tagger suggest --score-cutoff 0.4 "How do I parse JSON in Python?"
+```
+
+```text
+Score cut-off: 0.400, chosen (the Tuned cut-off is 0.450)
+Tag     Score  Suggestion
+python  1.000  yes
+json    0.990  yes
+xml     0.425  yes
+html    0.160  no
+iphone  0.102  no
+```
+
+Add `--json` to `suggest` to get the same fields as the API's `POST /suggest` response
+(`tagger`, `version`, `score_cutoff`, `suggestions` and `below_cutoff`), so a script can switch
+between the command and the API. `evaluate` measures the Tagger at its Tuned cut-off on the
 test split and writes a [metrics file](docs/metrics.md). Every command has `--help`, takes its
 input and output locations as options and reads its settings (seed, Supported tag cut-off,
-split ratios, hyperparameters) from the versioned [`config.toml`](config.toml). Add `--json` to
-`suggest` for machine-readable output.
+split ratios, hyperparameters) from the versioned [`config.toml`](config.toml).
 
 ## The API
 
