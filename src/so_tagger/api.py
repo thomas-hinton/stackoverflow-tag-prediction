@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from so_tagger import __version__
-from so_tagger.domain import Suggestion
+from so_tagger.domain import Suggestion, TopTags
 from so_tagger.suggestion_policy import N_TOP_TAGS
 from so_tagger.taggers import DEV_VERSION, TAGGER_KINDS, Tagger, load_tagger
 from so_tagger.taggers.base import METADATA_FILE
@@ -365,13 +365,7 @@ def create_app(taggers: Mapping[str, Tagger]) -> FastAPI:
             score_cutoff=top.score_cutoff,
             n_suggestions=len(top.suggestions),
         )
-        return SuggestResponse(
-            tagger=request.tagger,
-            version=tagger.metadata.version,
-            score_cutoff=top.score_cutoff,
-            suggestions=_response_tags(top.suggestions),
-            below_cutoff=_response_tags(top.below_cutoff),
-        )
+        return suggest_response(tagger, top)
 
     @app.get(
         "/health",
@@ -433,6 +427,20 @@ def _catalogue_entry(kind: TaggerKind, tagger: Tagger | None) -> TaggerCatalogue
         version=tagger.metadata.version,
         tuned_cutoff=tagger.score_cutoff,
         n_supported_tags=len(tagger.supported_tags),
+    )
+
+
+def suggest_response(tagger: Tagger, top: TopTags) -> SuggestResponse:
+    """The `POST /suggest` response for Top tags from ``tagger``; `so-tagger suggest --json`
+    prints the same, so a script can switch between the command and the API."""
+    return SuggestResponse.model_validate(
+        {
+            "tagger": tagger.kind,
+            "version": tagger.metadata.version,
+            "score_cutoff": top.score_cutoff,
+            "suggestions": _response_tags(top.suggestions),
+            "below_cutoff": _response_tags(top.below_cutoff),
+        }
     )
 
 
