@@ -64,6 +64,10 @@ _Avoid_: Post-processing, decoding
 The Top tags whose Score reaches the Score cut-off; it may be empty when no Top tag reaches it.
 _Avoid_: Top-k, prediction set
 
+**Tagger catalogue**:
+What the API says about every Tagger kind, loaded or not: its display name, its description and, when loaded, its version, Tuned cut-off and number of Supported tags. Clients read it instead of their own constants.
+_Avoid_: Registry, model list
+
 ### Evaluation
 
 **Metrics file**:

@@ -77,19 +77,20 @@ class Catalogue:
 
     def name(self, kind: str) -> str:
         """The display name of the Tagger ``kind``, or the kind itself if the catalogue lacks it."""
-        entry = self._entry(kind)
+        entry = self._by_kind.get(kind)
         return entry.name if entry is not None else kind
 
     def not_available(self, kinds: Sequence[str]) -> dict[str, TaggerNotAvailable]:
         """The requested Taggers that this deployment does not serve."""
-        return {kind: TaggerNotAvailable(kind) for kind in kinds if self._version(kind) is None}
+        return {
+            kind: TaggerNotAvailable(kind)
+            for kind in kinds
+            if (entry := self._by_kind.get(kind)) is None or entry.version is None
+        }
 
-    def _version(self, kind: str) -> str | None:
-        entry = self._entry(kind)
-        return entry.version if entry is not None else None
-
-    def _entry(self, kind: str) -> TaggerEntry | None:
-        return next((entry for entry in self.taggers if entry.kind == kind), None)
+    @property
+    def _by_kind(self) -> dict[str, TaggerEntry]:
+        return {entry.kind: entry for entry in self.taggers}
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,8 +149,8 @@ class DemoApiClient:
     ) -> dict[str, Answer]:
         """The answer of each requested Tagger for ``title``, keyed by Tagger kind, in order.
 
-        With the ``catalogue`` read from ``catalogue``, a Tagger it reports as not loaded is
-        not asked: it is not available on this deployment.
+        Given the Tagger catalogue the API returned, a Tagger it reports as not loaded is not
+        asked: it is not available on this deployment.
         """
         skipped = catalogue.not_available(taggers) if catalogue is not None else {}
         return {

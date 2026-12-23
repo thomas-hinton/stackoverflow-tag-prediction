@@ -21,8 +21,7 @@ from typer.testing import CliRunner
 from so_tagger import __version__
 from so_tagger.api import (
     MAX_TITLE_LENGTH,
-    TAGGER_DESCRIPTIONS,
-    TAGGER_NAMES,
+    TAGGER_ABOUT,
     TaggerKind,
     create_app,
     load_taggers,
@@ -668,8 +667,7 @@ def test_the_catalogue_answers_without_any_tagger_loaded(
 
 
 def test_every_known_kind_has_a_name_and_a_description() -> None:
-    assert tuple(TAGGER_NAMES) == TAGGER_KINDS
-    assert tuple(TAGGER_DESCRIPTIONS) == TAGGER_KINDS
+    assert tuple(TAGGER_ABOUT) == TAGGER_KINDS
 
 
 def test_the_openapi_schema_documents_the_catalogue(client: TestClient) -> None:
@@ -679,8 +677,8 @@ def test_the_openapi_schema_documents_the_catalogue(client: TestClient) -> None:
     components = schema["components"]["schemas"]
     example = components["TaggerCatalogue"]["examples"][0]
     for entry in example["taggers"]:
-        assert set(entry) == set(components["TaggerDescription"]["properties"])
+        assert set(entry) == set(components["TaggerCatalogueEntry"]["properties"])
     assert [entry["kind"] for entry in example["taggers"]] == list(TAGGER_KINDS)
-    for name in ("TaggerCatalogue", "TaggerDescription"):
+    for name in ("TaggerCatalogue", "TaggerCatalogueEntry"):
         for field in components[name]["properties"].values():
             assert field.get("description"), (name, field)

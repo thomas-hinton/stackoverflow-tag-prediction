@@ -10,7 +10,7 @@ import logging
 import time
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, NamedTuple, get_args
 
 from fastapi import Body, FastAPI, HTTPException, status
 from fastapi.responses import JSONResponse
@@ -50,18 +50,25 @@ Supported tags.
 `GET /health` tells which Taggers are loaded and which version of each is served.
 """
 
-TAGGER_NAMES: Final[dict[str, str]] = {
-    "linear": "Linear tagger",
-    "transformer": "Transformer tagger",
-}
-"""The display name of every Tagger kind; a test keeps its keys in sync with ``TAGGER_KINDS``."""
-TAGGER_DESCRIPTIONS: Final[dict[str, str]] = {
-    "linear": (
-        "TF-IDF and one-vs-rest logistic regression: the assignment's machine learning model."
+
+class TaggerAbout(NamedTuple):
+    """How the API presents one Tagger kind: its display name and what it is."""
+
+    name: str
+    description: str
+
+
+TAGGER_ABOUT: Final[dict[str, TaggerAbout]] = {
+    "linear": TaggerAbout(
+        "Linear tagger",
+        "TF-IDF and one-vs-rest logistic regression: the assignment's machine learning model.",
     ),
-    "transformer": "Fine-tuned DistilBERT: the assignment's deep learning model.",
+    "transformer": TaggerAbout(
+        "Transformer tagger", "Fine-tuned DistilBERT: the assignment's deep learning model."
+    ),
 }
-"""What every Tagger kind is. It belongs to the API, not to the Tagger archive."""
+"""The name and description of every Tagger kind; they belong to the API, not to the Tagger
+archive. A test keeps its keys in sync with ``TAGGER_KINDS``."""
 
 
 class SuggestRequest(BaseModel):
@@ -233,7 +240,7 @@ class HealthResponse(BaseModel):
     taggers: dict[str, TaggerStatus] = Field(description="Status of every known Tagger kind.")
 
 
-class TaggerDescription(BaseModel):
+class TaggerCatalogueEntry(BaseModel):
     """One Tagger kind in the catalogue: what it is and, when loaded, what it serves."""
 
     kind: TaggerKind = Field(description="The Tagger kind, as `POST /suggest` takes it.")
@@ -276,8 +283,8 @@ class TaggerCatalogue(BaseModel):
                     "taggers": [
                         {
                             "kind": "linear",
-                            "name": TAGGER_NAMES["linear"],
-                            "description": TAGGER_DESCRIPTIONS["linear"],
+                            "name": TAGGER_ABOUT["linear"].name,
+                            "description": TAGGER_ABOUT["linear"].description,
                             "loaded": True,
                             "version": "v1.3.0",
                             "tuned_cutoff": 0.3,
@@ -285,8 +292,8 @@ class TaggerCatalogue(BaseModel):
                         },
                         {
                             "kind": "transformer",
-                            "name": TAGGER_NAMES["transformer"],
-                            "description": TAGGER_DESCRIPTIONS["transformer"],
+                            "name": TAGGER_ABOUT["transformer"].name,
+                            "description": TAGGER_ABOUT["transformer"].description,
                             "loaded": True,
                             "version": "v1.3.0",
                             "tuned_cutoff": 0.25,
@@ -298,7 +305,7 @@ class TaggerCatalogue(BaseModel):
         }
     )
 
-    taggers: list[TaggerDescription] = Field(
+    taggers: list[TaggerCatalogueEntry] = Field(
         description="One entry per known Tagger kind, whether or not it is loaded."
     )
 
@@ -395,31 +402,37 @@ def create_app(taggers: Mapping[str, Tagger]) -> FastAPI:
         summary="Describe every known Tagger",
     )
     def catalogue() -> TaggerCatalogue:
-        """The catalogue of every known Tagger kind; always 200, even with no Tagger loaded."""
+        """The Tagger catalogue: every known Tagger kind, loaded or not; always 200.
+
+        A Tagger that is not loaded has a null `version`, `tuned_cutoff` and `n_supported_tags`.
+        """
         return TaggerCatalogue(
-            taggers=[_tagger_description(kind, taggers.get(kind)) for kind in TAGGER_KINDS]
+            taggers=[_catalogue_entry(kind, taggers.get(kind)) for kind in get_args(TaggerKind)]
         )
 
     return app
 
 
-def _tagger_description(kind: str, tagger: Tagger | None) -> TaggerDescription:
-    served = (
-        (tagger.metadata.version, tagger.score_cutoff, len(tagger.supported_tags))
-        if tagger is not None
-        else (None, None, None)
-    )
-    version, tuned_cutoff, n_supported_tags = served
-    return TaggerDescription.model_validate(
-        {
-            "kind": kind,
-            "name": TAGGER_NAMES[kind],
-            "description": TAGGER_DESCRIPTIONS[kind],
-            "loaded": tagger is not None,
-            "version": version,
-            "tuned_cutoff": tuned_cutoff,
-            "n_supported_tags": n_supported_tags,
-        }
+def _catalogue_entry(kind: TaggerKind, tagger: Tagger | None) -> TaggerCatalogueEntry:
+    about = TAGGER_ABOUT[kind]
+    if tagger is None:
+        return TaggerCatalogueEntry(
+            kind=kind,
+            name=about.name,
+            description=about.description,
+            loaded=False,
+            version=None,
+            tuned_cutoff=None,
+            n_supported_tags=None,
+        )
+    return TaggerCatalogueEntry(
+        kind=kind,
+        name=about.name,
+        description=about.description,
+        loaded=True,
+        version=tagger.metadata.version,
+        tuned_cutoff=tagger.score_cutoff,
+        n_supported_tags=len(tagger.supported_tags),
     )
 
 
