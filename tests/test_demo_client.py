@@ -7,6 +7,7 @@ exactly as it talks to a real server.
 
 import socket
 from collections.abc import Callable
+from typing import Any
 
 import httpx
 import pytest
@@ -17,10 +18,12 @@ from so_tagger.demo.client import (
     ApiUnreachable,
     Catalogue,
     DemoApiClient,
-    InvalidTitle,
+    HttpClient,
+    HttpResponse,
+    InvalidRequest,
     TaggerEntry,
     TaggerNotAvailable,
-    TaggerSuggestions,
+    TaggerTopTags,
 )
 from so_tagger.taggers import Tagger
 from tests.conftest import FIXTURE_SUPPORTED_TAGS, RELEASE_TAG
@@ -39,7 +42,7 @@ def test_a_title_gets_the_suggestion_list_of_the_tagger_with_its_version(
     answers = demo_client.suggest(TITLE, ["linear"])
 
     answer = answers["linear"]
-    assert isinstance(answer, TaggerSuggestions)
+    assert isinstance(answer, TaggerTopTags)
     assert answer.tagger == "linear"
     assert answer.version == RELEASE_TAG
     assert 1 <= len(answer.suggestions) <= 5
@@ -47,6 +50,75 @@ def test_a_title_gets_the_suggestion_list_of_the_tagger_with_its_version(
     scores = [s.score for s in answer.suggestions]
     assert scores == sorted(scores, reverse=True)
     assert all(0.0 <= score <= 1.0 for score in scores)
+
+
+class RecordingHttp:
+    """Passes every request to ``http`` and records the JSON body each one carried."""
+
+    def __init__(self, http: HttpClient) -> None:
+        self._http = http
+        self.bodies: list[Any] = []
+
+    def request(self, method: str, url: str, *, json: Any | None = None) -> HttpResponse:
+        self.bodies.append(json)
+        return self._http.request(method, url, json=json)
+
+
+def test_without_a_score_cutoff_each_tagger_applies_its_tuned_cutoff(
+    released_linear_tagger: Tagger,
+) -> None:
+    http = RecordingHttp(TestClient(create_app({"linear": released_linear_tagger})))
+
+    answer = DemoApiClient(http).suggest(TITLE, ["linear"])["linear"]
+
+    assert isinstance(answer, TaggerTopTags)
+    assert answer.score_cutoff == pytest.approx(released_linear_tagger.score_cutoff)
+    assert answer.tuned
+    assert http.bodies == [{"title": TITLE, "tagger": "linear"}]
+
+
+def test_a_chosen_score_cutoff_splits_the_top_tags_of_every_tagger_asked(
+    released_linear_tagger: Tagger,
+) -> None:
+    http = RecordingHttp(TestClient(create_app({"linear": released_linear_tagger})))
+
+    answers = DemoApiClient(http).suggest(TITLE, ["linear", "transformer"], score_cutoff=0.8)
+
+    answer = answers["linear"]
+    assert isinstance(answer, TaggerTopTags)
+    assert answer.score_cutoff == 0.8
+    assert not answer.tuned
+    assert all(s.score >= 0.8 for s in answer.suggestions)
+    assert answer.below_cutoff
+    assert all(s.score < 0.8 for s in answer.below_cutoff)
+    top_tags = (*answer.suggestions, *answer.below_cutoff)
+    assert {s.tag for s in top_tags} == set(FIXTURE_SUPPORTED_TAGS)
+    scores = [s.score for s in top_tags]
+    assert scores == sorted(scores, reverse=True)
+    assert answers["transformer"] == TaggerNotAvailable("transformer")
+    assert [body["score_cutoff"] for body in http.bodies] == [0.8, 0.8]
+
+
+def test_a_score_cutoff_no_top_tag_reaches_leaves_every_top_tag_below_it(
+    demo_client: DemoApiClient,
+) -> None:
+    answer = demo_client.suggest(TITLE, ["linear"], score_cutoff=1.0)["linear"]
+
+    assert isinstance(answer, TaggerTopTags)
+    assert answer.suggestions == ()
+    assert {s.tag for s in answer.below_cutoff} == set(FIXTURE_SUPPORTED_TAGS)
+
+
+@pytest.mark.parametrize("score_cutoff", [-0.1, 1.5], ids=["below-0", "above-1"])
+def test_a_score_cutoff_out_of_range_gets_a_readable_reason_for_every_tagger(
+    demo_client: DemoApiClient, score_cutoff: float
+) -> None:
+    answers = demo_client.suggest(TITLE, ["linear", "transformer"], score_cutoff=score_cutoff)
+
+    for tagger in ("linear", "transformer"):
+        answer = answers[tagger]
+        assert isinstance(answer, InvalidRequest)
+        assert answer.reason == f"The Score cut-off must be between 0 and 1 (got {score_cutoff})."
 
 
 @pytest.mark.parametrize(
@@ -64,7 +136,7 @@ def test_an_invalid_title_gets_a_readable_reason_for_every_tagger(
 
     for tagger in ("linear", "transformer"):
         answer = answers[tagger]
-        assert isinstance(answer, InvalidTitle)
+        assert isinstance(answer, InvalidRequest)
         assert answer.reason.startswith(reason)
         assert "Value error" not in answer.reason
 
@@ -74,7 +146,7 @@ def test_a_tagger_not_loaded_is_not_available_while_the_other_still_answers(
 ) -> None:
     answers = demo_client.suggest(TITLE, ["linear", "transformer"])
 
-    assert isinstance(answers["linear"], TaggerSuggestions)
+    assert isinstance(answers["linear"], TaggerTopTags)
     assert answers["transformer"] == TaggerNotAvailable("transformer")
 
 
@@ -189,7 +261,7 @@ def test_a_tagger_the_catalogue_reports_not_loaded_is_not_asked(
 
     answers = client.suggest(TITLE, ["linear", "transformer"], catalogue)
 
-    assert isinstance(answers["linear"], TaggerSuggestions)
+    assert isinstance(answers["linear"], TaggerTopTags)
     assert answers["transformer"] == TaggerNotAvailable("transformer")
     assert list(answers) == ["linear", "transformer"]
     assert asked == ["/taggers", "/suggest"]
