@@ -1,6 +1,7 @@
 """Seam 3: the CLI pipeline, run end to end on the fixture dataset in a temporary directory."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -263,11 +264,13 @@ def test_split_extending_the_same_previous_split_twice_is_byte_identical(
 
 def test_split_help_describes_the_previous_split_and_points_to_the_operations_guide() -> None:
     result = runner.invoke(app, ["split", "--help"], env={"COLUMNS": "200"})
+    # On GitHub Actions, rich styles the help with ANSI codes, even inside option names.
+    text = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
 
     assert result.exit_code == 0
-    assert "--previous-split" in result.output
-    assert "Production release" in result.output
-    assert "docs/operations.md" in result.output
+    assert "--previous-split" in text
+    assert "Production release" in text
+    assert "docs/operations.md" in text
 
 
 CSS_QUESTIONS = (1175, 1182, 1189, 1196, 1203, 1210, 1217, 1238, 1245)
