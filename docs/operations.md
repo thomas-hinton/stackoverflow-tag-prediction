@@ -669,6 +669,7 @@ flowchart LR
     linear -.-> verdictArtifacts[("Verdict artifacts<br/>&lt;kind&gt;-verdict-vX.Y.Z")]
     transformer -.-> verdictArtifacts
     verdictArtifacts -.-> results
+    verdictArtifacts -.-> summary["summary<br/>metrics, gate results,<br/>Release link"]
     taggerArtifacts -.-> publish
 ```
 

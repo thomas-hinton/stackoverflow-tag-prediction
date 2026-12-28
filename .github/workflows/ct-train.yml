@@ -172,8 +172,8 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.commit }}
 
-      # An empty gate result and a `not-run` verdict from the start keep the artifacts' layout
-      # (dist/, metrics/, gate/) stable even when the job stops early; the gate fills them in.
+      # An empty gate result and a `not-run` verdict from the start keep gate/ in both artifacts
+      # even when the job stops early; the gate fills them in.
       - name: Create the gate result
         run: |
           mkdir -p "$(dirname "$GATE_RESULT")"
@@ -276,8 +276,8 @@ jobs:
           if-no-files-found: warn
 
   # Matrix jobs cannot expose one output per Tagger: this job reads the verdicts back from the
-  # verdict artifacts and, once every Tagger trained and passed, previews the Release notes in the run's
-  # summary. The publish block renders the notes of the Release itself.
+  # verdict artifacts and, once every Tagger trained and passed, previews the Release notes in
+  # the run's summary. The publish block renders the notes of the Release itself.
   results:
     name: results
     needs: [prepare, train]
@@ -319,13 +319,13 @@ jobs:
           for kind in linear transformer; do
             verdict=not-run
             if [[ "$TAGGERS" == *"\"$kind\""* ]]; then
-              if [ ! -e "gate/$kind.txt" ]; then
+              # Never empty: `not-run` from the job's start, then `passed` or `failed`.
+              if [ ! -s "gate/$kind.verdict" ]; then
                 echo "::error::The $kind Tagger has no verdict artifact $kind-verdict-$RELEASE_TAG: its verdict cannot be read. Check its training job and the upload of its artifacts."
                 unreadable=1
                 continue
-              elif [ -s "gate/$kind.verdict" ]; then
-                verdict=$(cat "gate/$kind.verdict")
               fi
+              verdict=$(cat "gate/$kind.verdict")
             fi
             echo "$kind=$verdict" >> "$GITHUB_OUTPUT"
           done
