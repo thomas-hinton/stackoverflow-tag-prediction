@@ -416,3 +416,127 @@ def test_the_split_check_redraws_the_whole_split_when_there_is_no_release(
 
     assert result.returncode == 1
     assert "uv run so-tagger prepare && uv run so-tagger split\n" in result.stdout
+
+
+VERDICTS_STEP = "Read the gate verdicts"
+
+
+def read_verdicts(
+    tmp_path: Path, taggers: str, verdicts: dict[str, str | None]
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
+    """Run the train block's verdict-reading step as GitHub runs it, after the download of the
+    verdict artifacts: `verdicts` maps a Tagger to the content of its verdict file, or to None
+    when its verdict artifact holds no verdict yet. A Tagger left out has no verdict artifact."""
+    for kind, verdict in verdicts.items():
+        (tmp_path / "gate").mkdir(exist_ok=True)
+        (tmp_path / "metrics").mkdir(exist_ok=True)
+        (tmp_path / "gate" / f"{kind}.txt").touch()
+        if verdict is not None:
+            (tmp_path / "gate" / f"{kind}.verdict").write_text(f"{verdict}\n", encoding="utf-8")
+    output = tmp_path / "github-output"
+    output.touch()
+    env = {
+        **os.environ,
+        "TAGGERS": taggers,
+        "RELEASE_TAG": "v1.4.0",
+        "GITHUB_OUTPUT": str(output),
+    }
+    script = step_script(TRAIN, "results", VERDICTS_STEP)
+    result = run("bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script,
+                 cwd=tmp_path, env=env)  # fmt: skip
+    lines = output.read_text(encoding="utf-8").splitlines()
+    return result, dict(line.split("=", 1) for line in lines)
+
+
+def test_the_verdicts_of_two_taggers_that_reached_the_gate_are_read(tmp_path: Path) -> None:
+    result, outputs = read_verdicts(
+        tmp_path, '["linear","transformer"]', {"linear": "passed", "transformer": "failed"}
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert outputs == {"linear": "passed", "transformer": "failed"}
+
+
+def test_a_tagger_the_run_did_not_request_is_not_run(tmp_path: Path) -> None:
+    result, outputs = read_verdicts(tmp_path, '["linear"]', {"linear": "passed"})
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert outputs == {"linear": "passed", "transformer": "not-run"}
+
+
+@pytest.mark.parametrize("verdict", [None, "not-run"])
+def test_a_tagger_stopped_before_the_gate_is_not_run(tmp_path: Path, verdict: str | None) -> None:
+    result, outputs = read_verdicts(tmp_path, '["linear"]', {"linear": verdict})
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert outputs == {"linear": "not-run", "transformer": "not-run"}
+
+
+def test_a_missing_verdict_artifact_fails_the_job_naming_the_tagger(tmp_path: Path) -> None:
+    result, outputs = read_verdicts(tmp_path, '["linear","transformer"]', {"linear": "passed"})
+
+    assert result.returncode == 1
+    assert "::error::" in result.stdout
+    assert "transformer-verdict-v1.4.0" in result.stdout
+    assert outputs == {"linear": "passed"}
+
+
+def test_no_tagger_is_requested_when_the_prepare_job_failed(tmp_path: Path) -> None:
+    result, outputs = read_verdicts(tmp_path, "", {})
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert outputs == {"linear": "not-run", "transformer": "not-run"}
+
+
+TAG = "${{ inputs.release_tag }}"
+
+
+def downloads(workflow: str, job: str) -> list[dict[str, Any]]:
+    return [
+        step
+        for step in load(workflow)["jobs"][job]["steps"]
+        if str(step.get("uses", "")).startswith("actions/download-artifact@")
+    ]
+
+
+def test_each_training_job_uploads_its_tagger_and_its_verdict_even_when_it_fails() -> None:
+    uploads = {
+        step["with"]["name"]: step
+        for step in load(TRAIN)["jobs"]["train"]["steps"]
+        if str(step.get("uses", "")).startswith("actions/upload-artifact@")
+    }
+
+    assert set(uploads) == {
+        f"${{{{ matrix.tagger }}}}-tagger-{TAG}",
+        f"${{{{ matrix.tagger }}}}-verdict-{TAG}",
+    }
+    for upload in uploads.values():
+        assert upload["if"] == "${{ always() }}"
+    verdict = uploads[f"${{{{ matrix.tagger }}}}-verdict-{TAG}"]["with"]["path"]
+    assert "dist/" not in verdict
+    assert "${{ env.METRICS }}" in verdict and "gate/" in verdict
+
+
+@pytest.mark.parametrize(
+    ("workflow", "job", "release_tag"),
+    [
+        (TRAIN, "results", TAG),
+        (CT, "summary", "${{ needs.inputs.outputs.release_tag }}"),
+    ],
+)
+def test_the_verdicts_and_the_summary_download_only_the_verdict_artifacts_with_a_short_timeout(
+    workflow: str, job: str, release_tag: str
+) -> None:
+    (download,) = downloads(workflow, job)
+
+    assert download["with"]["pattern"] == f"*-verdict-{release_tag}"
+    assert download["continue-on-error"] is True
+    assert download["timeout-minutes"] <= 5
+    assert load(workflow)["jobs"][job]["timeout-minutes"] > download["timeout-minutes"]
+
+
+def test_the_publish_block_downloads_only_the_tagger_artifacts() -> None:
+    patterns = [step["with"].get("pattern") for step in downloads(PUBLISH, "publish")]
+
+    assert f"*-tagger-{TAG}" in patterns
+    assert all(pattern in (None, f"*-tagger-{TAG}") for pattern in patterns)

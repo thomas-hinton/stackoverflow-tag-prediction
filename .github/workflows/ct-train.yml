@@ -7,6 +7,12 @@ name: CT train
 # results are left in the run's artifacts, for the publish block (`ct-publish.yml`) to turn into
 # a Release later. A preview of the Release notes is written to the run's summary.
 #
+# Each training job uploads two artifacts: `<kind>-tagger-<tag>` (the packaged Tagger, its
+# metrics and gate result) and `<kind>-verdict-<tag>` (its metrics and gate result only, a few
+# kilobytes). A job downloads only what it reads: the verdicts and the summary come from the
+# verdict artifacts, so a slow download of the Transformer tagger (about 247 MB) cannot cancel
+# them.
+#
 #   prepare ──┬── train-linear ──────┬── results
 #             └── train-transformer ─┘
 #
@@ -166,10 +172,13 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.commit }}
 
-      # An empty gate result from the start keeps the artifact's layout (dist/, metrics/, gate/)
-      # stable even when the job stops early; the gate fills it in.
+      # An empty gate result and a `not-run` verdict from the start keep the artifacts' layout
+      # (dist/, metrics/, gate/) stable even when the job stops early; the gate fills them in.
       - name: Create the gate result
-        run: mkdir -p "$(dirname "$GATE_RESULT")" && touch "$GATE_RESULT"
+        run: |
+          mkdir -p "$(dirname "$GATE_RESULT")"
+          touch "$GATE_RESULT"
+          echo not-run > "$GATE_VERDICT"
 
       # The two Taggers install different dependencies: they keep separate uv caches.
       - name: Install uv
@@ -255,8 +264,19 @@ jobs:
             gate/
           if-no-files-found: warn
 
+      # What the verdicts and the summary read, without the Tagger itself.
+      - name: Upload the verdict and its metrics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.tagger }}-verdict-${{ inputs.release_tag }}
+          path: |
+            ${{ env.METRICS }}
+            gate/
+          if-no-files-found: warn
+
   # Matrix jobs cannot expose one output per Tagger: this job reads the verdicts back from the
-  # artifacts and, once every Tagger trained and passed, previews the Release notes in the run's
+  # verdict artifacts and, once every Tagger trained and passed, previews the Release notes in the run's
   # summary. The publish block renders the notes of the Release itself.
   results:
     name: results
@@ -277,24 +297,39 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.commit }}
 
-      - name: Download the Taggers
+      # A missing verdict artifact is reported by the next step, naming the Tagger.
+      - name: Download the verdicts
         if: ${{ needs.prepare.result == 'success' }}
         continue-on-error: true
+        timeout-minutes: 3
         uses: actions/download-artifact@v8
         with:
-          pattern: "*-tagger-${{ inputs.release_tag }}"
+          pattern: "*-verdict-${{ inputs.release_tag }}"
           merge-multiple: true
 
+      # A Tagger the run did not request, or that stopped before the gate, is `not-run`. A
+      # requested Tagger without a verdict artifact fails the job: the verdict is unknown, which
+      # is an infrastructure failure, not a rejected Candidate.
       - name: Read the gate verdicts
         id: verdicts
+        env:
+          TAGGERS: ${{ needs.prepare.outputs.taggers }}
         run: |
+          unreadable=0
           for kind in linear transformer; do
-            if [ -s "gate/$kind.verdict" ]; then
-              echo "$kind=$(cat "gate/$kind.verdict")" >> "$GITHUB_OUTPUT"
-            else
-              echo "$kind=not-run" >> "$GITHUB_OUTPUT"
+            verdict=not-run
+            if [[ "$TAGGERS" == *"\"$kind\""* ]]; then
+              if [ ! -e "gate/$kind.txt" ]; then
+                echo "::error::The $kind Tagger has no verdict artifact $kind-verdict-$RELEASE_TAG: its verdict cannot be read. Check its training job and the upload of its artifacts."
+                unreadable=1
+                continue
+              elif [ -s "gate/$kind.verdict" ]; then
+                verdict=$(cat "gate/$kind.verdict")
+              fi
             fi
+            echo "$kind=$verdict" >> "$GITHUB_OUTPUT"
           done
+          exit "$unreadable"
 
       - name: Install uv
         if: ${{ needs.train.result == 'success' }}

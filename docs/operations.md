@@ -633,6 +633,10 @@ gh run watch
 | `dry_run` | Default `false`. When `true`, every job runs, Release notes included, except the publish block that creates the Release, so the CD workflow does not run either. Use it to try a change before releasing it. |
 | `taggers` | Default `both`. `linear` or `transformer` trains that Tagger only, to debug it without waiting for the other. A Release always holds both Taggers, so any value but `both` **forces a dry run**, whatever `dry_run` says. |
 
+A change to the workflow plumbing that does not depend on the Tagger kind (artifacts, verdicts,
+summary) can be checked with a `taggers=linear` dry run, which takes a few minutes: the training
+matrix runs the same steps for both Taggers.
+
 The next morning, the run has one of two outcomes:
 
 - **success**: a Release `vX.Y.Z` with `linear-tagger.tar.gz`, `linear-metrics.json`,
@@ -660,13 +664,18 @@ flowchart LR
     inputs --> prepare
     results --> publish{"publish block (ct-publish.yml)<br/>both gates passed,<br/>not a dry run?<br/>renders the Release notes"}
     publish --> deliver["deliver<br/>CD workflow:<br/>image vX.Y.Z on GHCR"]
-    linear -.-> artifacts[("Workflow artifacts<br/>&lt;kind&gt;-tagger-vX.Y.Z")]
-    transformer -.-> artifacts
-    artifacts -.-> publish
+    linear -.-> taggerArtifacts[("Tagger artifacts<br/>&lt;kind&gt;-tagger-vX.Y.Z")]
+    transformer -.-> taggerArtifacts
+    linear -.-> verdictArtifacts[("Verdict artifacts<br/>&lt;kind&gt;-verdict-vX.Y.Z")]
+    transformer -.-> verdictArtifacts
+    verdictArtifacts -.-> results
+    taggerArtifacts -.-> publish
 ```
 
 *The two training jobs run side by side; the publish block runs only when the whole train block
-succeeded, and the image is built only from a published Release.*
+succeeded, and the image is built only from a published Release. A job downloads only what it
+reads: **results** and **summary** read the small verdict artifacts, the publish block the Tagger
+artifacts.*
 
 1. **inputs** validates the inputs (semantic versioning, `main` unless a dry run) and forces a
    dry run when only one Tagger is trained.
@@ -682,16 +691,24 @@ succeeded, and the image is built only from a published Release.*
      assets and runs the quality gate: `so-tagger gate` compares the test micro-F1 with the floor
      of the Tagger kind in `[quality_gate.min_test_micro_f1]` of `config.toml` (see
      [Quality-gate floors](#quality-gate-floors)). One Tagger failing does not stop the other, so
-     every run gives both verdicts.
+     every run gives both verdicts. Each job uploads two workflow artifacts, even when it fails
+     or times out: `<kind>-tagger-vX.Y.Z` (the packaged Tagger, its metrics file and the gate
+     result) and `<kind>-verdict-vX.Y.Z` (the metrics file and the gate result and verdict
+     only, a few kilobytes).
    - **results** runs unless the run is cancelled: it reads each Tagger's gate verdict
-     (`passed`, `failed` or `not-run`) back from the artifacts and, when every Tagger trained
+     (`passed`, `failed` or `not-run`) from the verdict artifacts only, with a 3-minute timeout
+     on their download, so a slow download of the Transformer tagger (about 247 MB) cannot
+     cancel it. A Tagger the run did not request, or that stopped before the gate, is `not-run`;
+     a requested Tagger whose verdict artifact is missing fails the job (see
+     [Reading a failed run](#reading-a-failed-run)). When every Tagger trained
      and passed its gate, previews the [Release notes](#release-notes) in its job summary, so
      that a dry run can be read before anything is released.
 
    Its outputs are the run id holding the artifacts, the commit trained on, the result of
    **prepare** and both gate verdicts.
 3. The **publish** block runs only when the train block succeeded and the run is not a dry run.
-   Given the run id, the Release tag and a target commit, it downloads that run's artifacts,
+   Given the run id, the Release tag and a target commit, it downloads that run's Tagger
+   artifacts (`*-tagger-vX.Y.Z` only),
    renders the [Release notes](#release-notes) from the template of the target commit and
    creates the Release on the target commit with the four assets. It refuses a commit that is
    not on `main`, a tag or Release that already exists, and artifacts missing either Tagger. It
@@ -700,7 +717,8 @@ succeeded, and the image is built only from a published Release.*
    pushes the full image (`vX.Y.Z`, `latest`) and the light image (`vX.Y.Z-linear`,
    `latest-linear`) to GHCR.
 5. **summary** always runs last: its job summary shows both Taggers' headline metrics, their
-   gate results and the Release link.
+   gate results and the Release link. It reads the verdict artifacts only, with the same short
+   timeout, and still writes the summary when their download fails.
 
 The blocks declare no concurrency group of their own: a called workflow declaring its caller's
 group deadlocks. Every workflow calling them holds the `ct` group without cancelling a run in
@@ -830,9 +848,15 @@ Open the run's **summary**. Its table has one row per Tagger:
 - If **inputs** or the train block's **prepare** failed, no Tagger was trained: the inputs were
   rejected, the tag is taken or the split is not reproducible, and the error annotation says
   which.
+- `The transformer Tagger has no verdict artifact transformer-verdict-vX.Y.Z: its verdict cannot
+  be read.` on the **results** job means the verdict of a requested Tagger is unknown: an
+  infrastructure failure (the upload or the download of the artifact failed), not a rejected
+  Candidate. Check the upload steps of that Tagger's training job, then run CT again.
 
-Whatever the outcome, each training job uploads what it produced as a workflow artifact named
-`<kind>-tagger-vX.Y.Z`. Published Releases appear on the
+Whatever the outcome, each training job uploads what it produced as two workflow artifacts:
+`<kind>-tagger-vX.Y.Z` (the packaged Tagger, its metrics file and the gate result), which the
+publish block reads, and `<kind>-verdict-vX.Y.Z` (the metrics file and the gate result and
+verdict), which **results** and **summary** read. Published Releases appear on the
 [Releases page](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases) and
 their images on the GHCR package of the repository.
 
