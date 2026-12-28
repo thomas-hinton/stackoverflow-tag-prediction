@@ -22,6 +22,14 @@ _Avoid_: Label, category, class
 A Tag frequent enough in the dataset to be learned and suggested; Tags below the frequency cut-off are never suggested.
 _Avoid_: Vocabulary, known tag, target
 
+**Split**:
+The assignment of every prepared Question to exactly one of three sets, train, validation and test, frozen per Release.
+_Avoid_: Partition, fold
+
+**Previous split**:
+The Split of the Production release, which the Split of the next Release extends rather than redraws, so that no test Question was seen in training by the Production release.
+_Avoid_: Base split, old split
+
 ### Prediction
 
 **Tagger**:

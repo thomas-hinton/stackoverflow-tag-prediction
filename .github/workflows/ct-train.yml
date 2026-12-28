@@ -109,14 +109,36 @@ jobs:
         run: uv sync --frozen
 
       # The committed split is the reference both Taggers are compared on: training goes on only
-      # if the committed raw dataset and configuration still regenerate it byte for byte.
+      # if the committed raw dataset and configuration still regenerate it byte for byte. The
+      # split is append-only (ADR 0008): it extends the Previous split, the one of the Production
+      # release (the latest published Release), read from that Release's tag rather than from
+      # data/splits/, so that a split edited by hand cannot reproduce itself. With no Release at
+      # all, the whole split is drawn.
       - name: Check that the split is reproducible
         run: |
+          production=$(gh release list --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
           uv run so-tagger prepare
-          uv run so-tagger split
+          if [ -n "$production" ]; then
+            echo "Extending the Previous split of the Production release $production."
+            git fetch --quiet --depth=1 origin "refs/tags/$production:refs/tags/$production"
+            previous="$RUNNER_TEMP/previous-split"
+            mkdir -p "$previous"
+            git archive "$production" data/splits | tar -x -C "$previous"
+            uv run so-tagger split --previous-split "$previous/data/splits"
+            fix=(
+              "git fetch origin tag $production"
+              "previous=\$(mktemp -d) && git archive $production data/splits | tar -x -C \"\$previous\""
+              "uv run so-tagger prepare && uv run so-tagger split --previous-split \"\$previous/data/splits\""
+            )
+          else
+            echo "No Release yet: drawing the whole split."
+            uv run so-tagger split
+            fix=("uv run so-tagger prepare && uv run so-tagger split")
+          fi
           if ! git diff --exit-code --stat -- data/splits \
             || [ -n "$(git status --porcelain -- data/splits)" ]; then
-            echo "::error::The regenerated split differs from the committed one in data/splits/: regenerate and commit it, or restore the data and configuration it was made from."
+            echo "::error::The regenerated split differs from the committed one in data/splits/. Regenerate it with the commands below, commit data/splits/, or restore the data and configuration it was made from (docs/operations.md, \"Regenerating the split\")."
+            printf '%s\n' "${fix[@]}"
             exit 1
           fi
 
