@@ -111,6 +111,204 @@ def test_split_puts_each_question_in_exactly_one_set_with_the_configured_ratios(
     assert [len(ids[name]) for name in SPLIT_FILES] == [50, 11, 11]
 
 
+def test_split_without_a_previous_split_redraws_the_whole_split_as_before(
+    tmp_path: Path, fixture_config: Path
+) -> None:
+    output = split(prepare(tmp_path, fixture_config), tmp_path / "splits", fixture_config)
+
+    # The full split of the fixture dataset at seed 7, recorded before the append-only split.
+    assert ids_by_set(output)["validation"] == [
+        1056, 1098, 1210, 1224, 1245, 1252, 1294, 1308, 1343, 1413, 1427
+    ]  # fmt: skip
+    assert ids_by_set(output)["test"] == [
+        1042, 1070, 1126, 1154, 1217, 1315, 1357, 1371, 1406, 1441, 1469
+    ]  # fmt: skip
+
+
+def ids_by_set(directory: Path) -> dict[str, list[int]]:
+    """The Question ids of each set of a split, keyed by set name."""
+    return {
+        name: [q["question_id"] for q in read_jsonl(directory / f"{name}.jsonl")]
+        for name in ("train", "validation", "test")
+    }
+
+
+FIXTURE_SPLIT_VALIDATION = (1056, 1098, 1210, 1224, 1245, 1252, 1294, 1308, 1343, 1413, 1427)
+FIXTURE_SPLIT_TEST = (1042, 1070, 1126, 1154, 1217, 1315, 1357, 1371, 1406, 1441, 1469)
+# A Question the Previous split holds but the prepared dataset does not (it lost its last
+# Supported tag), in the shape the split files give it.
+LEFT_QUESTION = {"question_id": 999, "title": "Haskell type class instance", "tags": ["css"]}
+
+
+def write_previous_split(
+    prepared: Path,
+    directory: Path,
+    validation: tuple[int, ...],
+    test: tuple[int, ...],
+    absent: set[int] = frozenset(),  # type: ignore[assignment]
+    extra_test: tuple[dict[str, Any], ...] = (),
+) -> Path:
+    """A Previous split of the prepared Questions: ``validation`` and ``test`` by id, the rest
+    in train, the ``absent`` ids in no set (they are new), plus ``extra_test`` Questions."""
+    sets: dict[str, list[dict[str, Any]]] = {"train": [], "validation": [], "test": []}
+    for question in read_jsonl(prepared / "questions.jsonl"):
+        question_id = question["question_id"]
+        if question_id in absent:
+            continue
+        name = (
+            "validation"
+            if question_id in validation
+            else "test"
+            if question_id in test
+            else "train"
+        )
+        sets[name].append(question)
+    sets["test"] = sorted([*sets["test"], *extra_test], key=lambda q: q["question_id"])
+    directory.mkdir(parents=True)
+    for name, questions in sets.items():
+        lines = "".join(json.dumps(question) + "\n" for question in questions)
+        (directory / f"{name}.jsonl").write_text(lines, encoding="utf-8")
+    return directory
+
+
+def set_of(ids: dict[str, list[int]]) -> dict[int, str]:
+    return {question_id: name for name, set_ids in ids.items() for question_id in set_ids}
+
+
+def test_split_extending_a_previous_split_keeps_old_questions_in_their_set(
+    tmp_path: Path, fixture_config: Path
+) -> None:
+    prepared = prepare(tmp_path, fixture_config)
+    new_ids = {q["question_id"] for q in read_jsonl(prepared / "questions.jsonl")} - set(
+        range(1400)
+    )
+    previous = write_previous_split(
+        prepared,
+        tmp_path / "previous",
+        FIXTURE_SPLIT_VALIDATION,
+        FIXTURE_SPLIT_TEST,
+        absent=new_ids,
+        extra_test=(LEFT_QUESTION,),
+    )
+
+    result = invoke(
+        "split", "--prepared-dir", prepared, "--output-dir", tmp_path / "splits",
+        "--config", fixture_config, "--previous-split", previous,
+    )  # fmt: skip
+
+    before, after = set_of(ids_by_set(previous)), set_of(ids_by_set(tmp_path / "splits"))
+    assert len(new_ids) == 15
+    assert {i: name for i, name in after.items() if i not in new_ids} == {
+        i: name for i, name in before.items() if i != 999
+    }
+    assert set(after) == set(before) - {999} | new_ids
+    assert "57 kept, 15 new, 1 removed, 0 moved" in result.output
+    # 15 new Questions at 70/15/15: 10.5 / 2.25 / 2.25, rounded by largest remainder.
+    new_per_set = [
+        sum(after[i] == name for i in new_ids) for name in ("train", "validation", "test")
+    ]
+    assert new_per_set == [11, 2, 2]
+
+
+def extend(prepared: Path, previous: Path, output: Path, config: Path) -> Result:
+    return runner.invoke(
+        app,
+        [
+            str(arg)
+            for arg in ("split", "--prepared-dir", prepared, "--output-dir", output,
+                        "--config", config, "--previous-split", previous)
+        ],
+    )  # fmt: skip
+
+
+def test_split_new_questions_compensate_the_tag_imbalance_of_old_ones(
+    tmp_path: Path, fixture_config: Path
+) -> None:
+    prepared = prepare(tmp_path, fixture_config)
+    new_python = {1252, 1266, 1273, 1280, 1287, 1294, 1301, 1308, 1315, 1322}
+    new_css = {1434, 1441, 1448, 1455, 1462, 1469}
+    # Every old Question carrying `python` sits in validation or test, none in train.
+    previous = write_previous_split(
+        prepared,
+        tmp_path / "previous",
+        validation=(1007, 1014, 1021, 1028, 1035, 1042, 1049),
+        test=(1056, 1063, 1224, 1231, 1476, 1483, 1504),
+        absent=new_python | new_css,
+    )
+
+    result = extend(prepared, previous, tmp_path / "splits", fixture_config)
+
+    assert result.exit_code == 0, result.output
+    # Over the whole dataset train wants 0.70 x 24 = 16.8 `python` Questions and holds none,
+    # while validation and test already hold more than their share: all new ones go to train.
+    after = set_of(ids_by_set(tmp_path / "splits"))
+    assert {after[i] for i in new_python} == {"train"}
+
+
+def test_split_extending_the_same_previous_split_twice_is_byte_identical(
+    tmp_path: Path, fixture_config: Path
+) -> None:
+    prepared = prepare(tmp_path, fixture_config)
+    previous = write_previous_split(
+        prepared, tmp_path / "previous", FIXTURE_SPLIT_VALIDATION, FIXTURE_SPLIT_TEST,
+        absent=set(range(1300, 1600)),
+    )  # fmt: skip
+
+    first = extend(prepared, previous, tmp_path / "first", fixture_config)
+    second = extend(prepared, previous, tmp_path / "second", fixture_config)
+
+    assert first.exit_code == second.exit_code == 0, first.output
+    assert split_bytes(tmp_path / "first") == split_bytes(tmp_path / "second")
+
+
+def test_split_help_describes_the_previous_split_and_points_to_the_operations_guide() -> None:
+    result = runner.invoke(app, ["split", "--help"], env={"COLUMNS": "200"})
+
+    assert result.exit_code == 0
+    assert "--previous-split" in result.output
+    assert "Production release" in result.output
+    assert "docs/operations.md" in result.output
+
+
+CSS_QUESTIONS = (1175, 1182, 1189, 1196, 1203, 1210, 1217, 1238, 1245)
+LATER_CSS_QUESTIONS = (1434, 1441, 1448, 1455, 1462, 1469, 1490, 1497)
+
+
+def test_split_moves_the_smallest_id_validation_question_of_a_tag_absent_from_training(
+    tmp_path: Path, fixture_config: Path
+) -> None:
+    prepared = prepare(tmp_path, fixture_config)
+    # No `css` Question in train and no new Question to bring one.
+    previous = write_previous_split(
+        prepared, tmp_path / "previous", validation=CSS_QUESTIONS, test=LATER_CSS_QUESTIONS
+    )
+
+    result = extend(prepared, previous, tmp_path / "splits", fixture_config)
+
+    assert result.exit_code == 0, result.output
+    assert "72 kept, 0 new, 0 removed, 1 moved" in result.output
+    after = ids_by_set(tmp_path / "splits")
+    assert after["validation"] == list(CSS_QUESTIONS[1:])
+    assert after["test"] == list(LATER_CSS_QUESTIONS)
+    assert 1175 in after["train"]
+
+
+def test_split_fails_clearly_when_a_supported_tag_is_only_in_the_test_split(
+    tmp_path: Path, fixture_config: Path
+) -> None:
+    prepared = prepare(tmp_path, fixture_config)
+    previous = write_previous_split(
+        prepared, tmp_path / "previous", validation=(), test=CSS_QUESTIONS + LATER_CSS_QUESTIONS
+    )
+
+    result = extend(prepared, previous, tmp_path / "splits", fixture_config)
+
+    assert result.exit_code == 1
+    assert "only in the test split: css" in result.output
+    assert "docs/operations.md" in result.output
+    assert not (tmp_path / "splits" / "train.jsonl").exists()
+
+
 def test_split_keeps_every_supported_tag_in_training(tmp_path: Path, fixture_config: Path) -> None:
     prepared = prepare(tmp_path, fixture_config)
     output = split(prepared, tmp_path / "splits", fixture_config)

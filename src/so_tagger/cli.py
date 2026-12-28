@@ -60,7 +60,14 @@ from so_tagger.release import (
 )
 from so_tagger.release_docs import DocumentPaths, release_renderers
 from so_tagger.report import END_MARKER, START_MARKER, ReportError, embed_in_report, report_tables
-from so_tagger.split import SPLIT_NAMES, SplitError, split_questions, write_split
+from so_tagger.split import (
+    SPLIT_NAMES,
+    SplitError,
+    extend_split,
+    read_split,
+    split_questions,
+    write_split,
+)
 from so_tagger.taggers import TAGGER_KINDS, TaggerError, load_tagger, train_tagger
 from so_tagger.template import TemplateError
 
@@ -281,6 +288,14 @@ def split(
     seed: Annotated[
         int | None, typer.Option(help="Override the seed from the configuration.")
     ] = None,
+    previous_split: Annotated[
+        Path | None,
+        typer.Option(
+            help="Split of the Production release (train.jsonl, validation.jsonl, test.jsonl) "
+            "to extend rather than redraw.",
+            file_okay=False,
+        ),
+    ] = None,
     config: ConfigOption = DEFAULT_CONFIG_PATH,
 ) -> None:
     """Split the prepared Questions into the frozen train, validation and test sets.
@@ -288,15 +303,28 @@ def split(
     The split is stratified on Tags, uses the ratios in `[split]` and the configured seed, and
     is byte-identical across runs with the same input and seed. It fails if a Supported tag
     would be absent from the training split.
+
+    With `--previous-split`, the split of the Production release, the split is append-only
+    (ADR 0008): every Question of the Previous split keeps its set, Questions that left the
+    prepared dataset leave it, and only new Questions are assigned. If a Supported tag is then
+    absent from train, its validation Question with the smallest id moves to train; a Supported
+    tag found only in the test split makes `split` fail. It prints how many Questions were kept,
+    new, removed and moved. How to regenerate the split: see docs/operations.md.
     """
     with _user_errors():
         project = load_config(config)
         questions, supported_tags = read_prepared(prepared_dir)
-        dataset_split = split_questions(
-            questions, supported_tags, project.split, project.seed if seed is None else seed
-        )
+        used_seed = project.seed if seed is None else seed
+        if previous_split is None:
+            dataset_split = split_questions(questions, supported_tags, project.split, used_seed)
+            summary = dataset_split.summary()
+        else:
+            extended = extend_split(
+                questions, supported_tags, read_split(previous_split), project.split, used_seed
+            )
+            dataset_split, summary = extended.split, extended.summary()
         write_split(dataset_split, output_dir)
-    typer.echo(dataset_split.summary())
+    typer.echo(summary)
     typer.echo(f"Split written to {output_dir}")
 
 

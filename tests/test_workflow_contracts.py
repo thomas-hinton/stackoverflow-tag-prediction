@@ -7,7 +7,12 @@ They also check the Render deployment's inputs, and its secrets against those th
 guide tells the maintainer to create.
 """
 
+import io
+import os
 import re
+import subprocess
+import sys
+import tarfile
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +20,7 @@ import pytest
 import yaml
 
 from so_tagger.release import release_notes
+from tests.conftest import FIXTURE_DATASET
 from tests.test_release import a_report
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -261,3 +267,152 @@ def test_the_render_deployment_reads_the_deploy_hook_secrets_documented_for_rend
         assert f"`{secret}`" in render, f"{secret} is not documented in the Render section"
         assert f"gh secret set {secret}" in render
     assert "Manual Deploy" not in render
+
+
+REPRODUCIBILITY_STEP = "Check that the split is reproducible"
+SO_TAGGER = Path(sys.executable).parent / "so-tagger"
+
+
+def step_script(workflow: str, job: str, name: str) -> str:
+    steps = load(workflow)["jobs"][job]["steps"]
+    return str(next(step["run"] for step in steps if step.get("name") == name))
+
+
+def run(
+    *command: str, cwd: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True, check=False)
+
+
+def git(repo: Path, *args: str) -> None:
+    result = run("git", *args, cwd=repo)
+    assert result.returncode == 0, result.stderr
+
+
+def so_tagger(repo: Path, *args: str) -> None:
+    result = run(str(SO_TAGGER), *args, cwd=repo)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+class ReleasedRepository:
+    """A git repository shaped like this one, on the fixture dataset, whose Production release
+    `v1.0.0` was tagged before the Questions with an id of 1400 or more were collected."""
+
+    def __init__(self, root: Path, config_text: str) -> None:
+        self.repo = root / "repo"
+        self.bin = root / "bin"
+        self.repo.mkdir()
+        (self.repo / "data").mkdir()
+        (self.repo / "config.toml").write_text(config_text, encoding="utf-8")
+        rows = FIXTURE_DATASET.read_text(encoding="utf-8").splitlines(keepends=True)
+        early = [rows[0], *(row for row in rows[1:] if int(row.split(",", 1)[0]) < 1400)]
+        self.raw = self.repo / "data" / "stackoverflow_posts.csv"
+        self.raw.write_text("".join(early), encoding="utf-8")
+        git(self.repo, "init", "--quiet", "--initial-branch=main")
+        git(self.repo, "remote", "add", "origin", str(self.repo))
+        self._fake_tools()
+
+    def _fake_tools(self) -> None:
+        # `uv run so-tagger ...` runs the real CLI of this checkout; `gh` lists the Releases.
+        self.bin.mkdir()
+        uv = self.bin / "uv"
+        uv.write_text(
+            f'#!/bin/sh\n[ "$1" = run ] && [ "$2" = so-tagger ] || exit 2\nshift 2\n'
+            f'exec {SO_TAGGER} "$@"\n',
+            encoding="utf-8",
+        )
+        gh = self.bin / "gh"
+        gh.write_text('#!/bin/sh\nprintf "%s" "$FAKE_LATEST_RELEASE"\n', encoding="utf-8")
+        for tool in (uv, gh):
+            tool.chmod(0o755)
+
+    def commit(self, message: str) -> None:
+        git(self.repo, "add", "--all")
+        git(self.repo, "-c", "user.name=t", "-c", "user.email=t@example.com",
+            "commit", "--quiet", "--message", message)  # fmt: skip
+
+    def release(self) -> None:
+        so_tagger(self.repo, "prepare")
+        so_tagger(self.repo, "split")
+        self.commit("v1.0.0")
+        git(self.repo, "tag", "v1.0.0")
+
+    def collect_and_extend(self) -> None:
+        """Grow the raw dataset to the whole fixture and commit the append-only split."""
+        self.raw.write_text(FIXTURE_DATASET.read_text(encoding="utf-8"), encoding="utf-8")
+        previous = self.repo.parent / "previous"
+        previous.mkdir()
+        archive = subprocess.run(
+            ["git", "archive", "v1.0.0", "data/splits"],
+            cwd=self.repo,
+            capture_output=True,
+            check=True,
+        )
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+            tar.extractall(previous, filter="data")
+        so_tagger(self.repo, "prepare")
+        so_tagger(self.repo, "split", "--previous-split", str(previous / "data" / "splits"))
+        self.commit("Collect Questions")
+
+    def check(self, latest_release: str) -> subprocess.CompletedProcess[str]:
+        """Run the reproducibility step of the train block as GitHub runs it."""
+        env = {
+            **os.environ,
+            "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+            "FAKE_LATEST_RELEASE": latest_release,
+            "RUNNER_TEMP": str(self.repo.parent / "runner-temp"),
+        }
+        (self.repo.parent / "runner-temp").mkdir(exist_ok=True)
+        script = step_script(TRAIN, "prepare", REPRODUCIBILITY_STEP)
+        return run("bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script,
+                   cwd=self.repo, env=env)  # fmt: skip
+
+
+@pytest.fixture
+def released(tmp_path: Path, fixture_config_toml: str) -> ReleasedRepository:
+    repository = ReleasedRepository(tmp_path, fixture_config_toml)
+    repository.release()
+    return repository
+
+
+def test_the_split_check_accepts_a_split_extending_the_production_releases_split(
+    released: ReleasedRepository,
+) -> None:
+    released.collect_and_extend()
+
+    result = released.check(latest_release="v1.0.0")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Previous split extended: 57 kept, 15 new" in result.stdout
+
+
+def test_the_split_check_rejects_a_split_edited_by_hand_and_says_how_to_regenerate_it(
+    released: ReleasedRepository,
+) -> None:
+    released.collect_and_extend()
+    splits = released.repo / "data" / "splits"
+    test_lines = (splits / "test.jsonl").read_text(encoding="utf-8").splitlines(keepends=True)
+    (splits / "test.jsonl").write_text("".join(test_lines[1:]), encoding="utf-8")
+    with (splits / "train.jsonl").open("a", encoding="utf-8") as train:
+        train.write(test_lines[0])
+    released.commit("Move a test Question to train")
+
+    result = released.check(latest_release="v1.0.0")
+
+    assert result.returncode == 1
+    assert "::error::" in result.stdout
+    assert "git archive v1.0.0 data/splits" in result.stdout
+    assert "so-tagger split --previous-split" in result.stdout
+
+
+def test_the_split_check_redraws_the_whole_split_when_there_is_no_release(
+    released: ReleasedRepository,
+) -> None:
+    # Before any Release, the committed split is a full split.
+    assert released.check(latest_release="").returncode == 0
+
+    released.collect_and_extend()
+    result = released.check(latest_release="")
+
+    assert result.returncode == 1
+    assert "uv run so-tagger prepare && uv run so-tagger split\n" in result.stdout

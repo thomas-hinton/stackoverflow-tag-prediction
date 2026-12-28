@@ -158,7 +158,7 @@ fresh clone:
 ```bash
 uv sync                                   # .venv with the package and the dev tooling
 uv run so-tagger prepare                  # raw CSV -> data/prepared/ (Questions with Supported tags)
-uv run so-tagger split                    # -> data/splits/ (the committed frozen split, byte for byte)
+uv run so-tagger split                    # -> data/splits/ (to reproduce the committed split, see docs/operations.md)
 uv run so-tagger train                    # Linear tagger -> artifacts/linear/, a few seconds
 uv run so-tagger suggest "How do I parse JSON in Python?"
 uv run so-tagger evaluate                 # -> metrics/linear-test.json
@@ -344,5 +344,6 @@ Running the checks, the data exploration and the documentation screenshots are c
   - [ADR 0005: Split frozen per Release](docs/adr/0005-split-frozen-per-release.md)
   - [ADR 0006: Continuous collection and Candidate comparison](docs/adr/0006-continuous-collection-and-candidate-comparison.md)
   - [ADR 0007: Caller-chosen Score cut-off with no minimum when serving](docs/adr/0007-caller-chosen-score-cutoff-with-no-minimum.md)
+  - [ADR 0008: Append-only split](docs/adr/0008-append-only-split.md)
 - [Spec issue #2](https://github.com/thomas-hinton/stackoverflow-tag-prediction/issues/2): the
   full scope of the project.

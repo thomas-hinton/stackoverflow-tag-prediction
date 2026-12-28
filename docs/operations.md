@@ -481,9 +481,11 @@ the dataset says where the window starts: run it again and it carries on further
 ```bash
 uv run so-tagger collect                    # default_questions (1,000) more Questions
 uv run so-tagger collect --count 300        # a given number
-uv run so-tagger prepare && uv run so-tagger split
-git diff --stat data/                       # the appended rows and the new split
+git diff --stat data/                       # the appended rows
 ```
+
+Then regenerate the split from the Production release's, as described in
+[Regenerating the split](#regenerating-the-split), and commit it with the raw dataset.
 
 The settings are in the `[collection]` section of `config.toml`, whose comments give the
 reasons for the caps:
@@ -525,6 +527,48 @@ collecting none fails with exit code 1 and leaves the dataset untouched.
 `--api-url`, or the `STACKEXCHANGE_API_URL` environment variable, replaces the API base URL,
 `https://api.stackexchange.com/2.3`; the tests point it at a local fake server replaying
 recorded responses (`tests/fixtures/stackexchange/`), so no test reaches the real API.
+
+### Regenerating the split
+
+The split is append-only ([ADR 0008](adr/0008-append-only-split.md)): it extends the
+**Previous split**, the split of the Production release (the latest published Release), so
+that the test split never holds a Question the Production release was trained on. Whenever the
+raw dataset or `config.toml` changes, regenerate it from that Release's tag:
+
+```bash
+production=$(gh release list --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+git fetch origin tag "$production"
+previous=$(mktemp -d) && git archive "$production" data/splits | tar -x -C "$previous"
+uv run so-tagger prepare && uv run so-tagger split --previous-split "$previous/data/splits"
+git add data/ && git commit -m "data: collect Questions and extend the split"
+```
+
+Never edit `data/splits/` by hand, and never run `split` with `data/splits/` itself as the
+Previous split: the train block of CT reads the Previous split from the Production release's
+tag, regenerates the split with `prepare` and `split --previous-split`, and refuses to train if
+the result differs from the committed files by one byte. Its error prints the commands above
+with the tag filled in. With no Release at all (a fresh fork), there is no Previous split: CT
+runs a plain `split`, and so should you.
+
+Besides the set sizes, `split --previous-split` prints four counts, for example:
+
+```text
+Split into 2961 train, 631 validation, 628 test Questions.
+Previous split extended: 4100 kept, 120 new, 0 removed, 0 moved to train by the training coverage rule.
+```
+
+| Count | Meaning |
+| --- | --- |
+| kept | Questions of the Previous split still in the prepared dataset: each one stays in its set. |
+| new | Questions absent from the Previous split, an old Question that gained a Supported tag included. Only they are assigned, at the ratios of `[split]`, stratified so that every set moves towards its share of each Tag over the whole dataset. |
+| removed | Questions of the Previous split no longer in the prepared dataset (they lost their last Supported tag): they leave their set. |
+| moved | Supported tags absent from train after the new Questions were assigned: for each one, the validation Question with that Tag and the smallest id moved to train. |
+
+`split` fails with `Supported tags only in the test split: <tags>` when a Supported tag is
+carried by test Questions only: the test set of the Previous split is never changed, so the
+Tag could neither be learned nor be moved to train. Collect more Questions (`so-tagger collect`)
+until new ones carry that Tag, then regenerate the split; do not move a Question by hand, which
+the reproducibility check would reject.
 
 ### The StackExchange key
 
@@ -629,8 +673,10 @@ succeeded, and the image is built only from a published Release.*
 2. The **train** block runs on any ref, a pull request branch included, and never creates a tag
    or a Release:
    - **prepare** checks that the tag and Release are not taken, then regenerates the split from
-     the committed raw dataset and `config.toml` with `prepare` and `split`: the run fails if
-     `data/splits/` differs from the committed files.
+     the committed raw dataset and `config.toml` with `prepare` and `split --previous-split`,
+     the Previous split being read from the Production release's tag (a plain `split` when
+     there is no Release): the run fails if `data/splits/` differs from the committed files. See
+     [Regenerating the split](#regenerating-the-split).
    - **train-linear** and **train-transformer** run in parallel on the commit **prepare**
      resolved. Each one trains its Tagger, evaluates it on the test split, packages the Release
      assets and runs the quality gate: `so-tagger gate` compares the test micro-F1 with the floor
