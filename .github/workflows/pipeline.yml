@@ -41,6 +41,7 @@ jobs:
       release_tag: ${{ steps.version.outputs.release_tag }}
       production: ${{ steps.version.outputs.production }}
       collection: ${{ steps.collection.outputs.report }}
+      raw_questions: ${{ steps.collection.outputs.raw_questions }}
     env:
       GH_TOKEN: ${{ github.token }}
       N_QUESTIONS: ${{ inputs.n_questions }}
@@ -102,6 +103,9 @@ jobs:
             echo "$report"
             echo "END_OF_REPORT"
           } >> "$GITHUB_OUTPUT"
+          # The size of the grown raw dataset, quoted in the regenerated report.
+          raw_questions=$(uv run so-tagger raw-questions)
+          echo "raw_questions=$raw_questions" >> "$GITHUB_OUTPUT"
 
       # The split extends the Previous split, read from the Production release's tag (ADR 0008).
       - name: Prepare the data and extend the split
@@ -171,7 +175,7 @@ jobs:
           pattern: "*-tagger-${{ needs.collect.outputs.release_tag }}"
           merge-multiple: true
 
-      - name: Download the Production release's Taggers
+      - name: Download the Production release's Taggers and unpack both
         env:
           GH_TOKEN: ${{ github.token }}
           PRODUCTION: ${{ needs.collect.outputs.production }}
@@ -210,6 +214,7 @@ jobs:
     timeout-minutes: 10
     env:
       RELEASE_TAG: ${{ needs.collect.outputs.release_tag }}
+      RAW_QUESTIONS: ${{ needs.collect.outputs.raw_questions }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -231,7 +236,8 @@ jobs:
           pattern: "*-verdict-${{ needs.collect.outputs.release_tag }}"
           merge-multiple: true
 
-      # The metrics files go where scripts/refresh_report.sh puts those of a Release.
+      # The metrics files go where scripts/refresh_report.sh puts those of a Release. The report
+      # quotes the size of the grown raw dataset next to the Questions the Taggers were scored on.
       - name: Regenerate the documentation blocks
         run: |
           data_dir="docs/report-data/$RELEASE_TAG"
@@ -240,7 +246,8 @@ jobs:
             cp "metrics/$kind-test.json" "$data_dir/$kind-metrics.json"
           done
           uv run --group docs so-tagger docs --release-tag "$RELEASE_TAG" \
-            --metrics "$data_dir/linear-metrics.json" --metrics "$data_dir/transformer-metrics.json"
+            --metrics "$data_dir/linear-metrics.json" --metrics "$data_dir/transformer-metrics.json" \
+            --raw-questions "$RAW_QUESTIONS"
 
       - name: Upload the documentation
         uses: actions/upload-artifact@v7

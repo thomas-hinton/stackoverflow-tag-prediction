@@ -265,6 +265,24 @@ def collect(
     typer.echo(f"Raw dataset updated: {raw}")
 
 
+@app.command("raw-questions")
+def raw_questions_command(
+    raw: Annotated[
+        Path,
+        typer.Option(help="Raw dataset CSV, one row per (Question, Tag) pair.", dir_okay=False),
+    ] = DEFAULT_RAW_PATH,
+) -> None:
+    """Print the number of Questions in the raw dataset, and nothing else.
+
+    The pipeline quotes it in the regenerated report through `docs --raw-questions`.
+    """
+    with _user_errors():
+        if not raw.is_file():
+            raise DatasetError(f"Raw dataset not found: {raw}")
+        count = len(read_raw_questions(raw))
+    typer.echo(count)
+
+
 @app.command()
 def prepare(
     raw: Annotated[

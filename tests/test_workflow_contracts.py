@@ -445,6 +445,22 @@ def test_the_split_check_rejects_uncommitted_data_whose_split_was_not_extended(
     assert "::error::" in result.stdout
 
 
+def test_the_split_check_rejects_data_without_a_split_and_says_how_to_generate_it(
+    released: ReleasedRepository,
+) -> None:
+    # As on a ref, or with handed-over data, that has no data/splits/.
+    git(released.repo, "rm", "--quiet", "-r", "data/splits")
+    released.commit("Remove the split")
+
+    result = released.check(latest_release="v1.0.0")
+
+    assert result.returncode == 1
+    assert "::error::There is no split in data/splits/" in result.stdout
+    assert '"Regenerating the split"' in result.stdout
+    assert "git archive v1.0.0 data/splits" in result.stdout
+    assert "so-tagger split --previous-split" in result.stdout
+
+
 def test_the_train_block_reads_the_callers_data_in_every_job_that_uses_it() -> None:
     data_input = load(TRAIN)["on"]["workflow_call"]["inputs"]["data_artifact"]
     assert data_input["required"] is False
@@ -696,6 +712,24 @@ def test_each_pipeline_job_downloads_only_what_it_reads() -> None:
     assert load(PIPELINE)["jobs"]["summary"]["if"] == "${{ always() }}"
     for step in downloads(PIPELINE, "summary"):
         assert step["continue-on-error"] is True
+
+
+def test_the_pipeline_docs_quote_the_size_of_the_grown_raw_dataset() -> None:
+    pipeline = load(PIPELINE)
+    collection = step_script(PIPELINE, "collect", "Collect Questions")
+    regenerate = step_script(PIPELINE, "docs", "Regenerate the documentation blocks")
+
+    # Counted once the Questions are appended, and handed over as a job output, not an artifact.
+    assert collection.index("so-tagger collect") < collection.index("so-tagger raw-questions")
+    assert 'echo "raw_questions=$raw_questions" >> "$GITHUB_OUTPUT"' in collection
+    assert (
+        pipeline["jobs"]["collect"]["outputs"]["raw_questions"]
+        == "${{ steps.collection.outputs.raw_questions }}"
+    )
+    assert pipeline["jobs"]["docs"]["env"]["RAW_QUESTIONS"] == (
+        "${{ needs.collect.outputs.raw_questions }}"
+    )
+    assert '--raw-questions "$RAW_QUESTIONS"' in regenerate
 
 
 def write_pipeline_summary(tmp_path: Path, **env: str) -> str:

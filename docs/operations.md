@@ -685,7 +685,8 @@ artifacts.*
    - **prepare** checks that the tag and Release are not taken, then regenerates the split from
      the committed raw dataset and `config.toml` with `prepare` and `split --previous-split`,
      the Previous split being read from the Production release's tag (a plain `split` when
-     there is no Release): the run fails if the result differs from the given `data/splits/`. See
+     there is no Release): the run fails if the result differs from the given `data/splits/`, or
+     if there is none. See
      [Regenerating the split](#regenerating-the-split). A caller that has not committed its data
      hands it over as an artifact of the run holding the content of `data/`, named by the
      optional `data_artifact` input: it replaces the committed data, under the same check. CT
@@ -880,7 +881,8 @@ check that extension, and by compare for its Taggers.*
 
 1. **collect** checks the inputs and both caps (`so-tagger collect --check-only`), computes the
    version with `so-tagger next-version` (a MINOR bump of the Production release: `v1.2.0` gives
-   `1.3.0`; PATCH and MAJOR versions stay manual, through CT), then runs `collect`, `prepare` and
+   `1.3.0`; PATCH and MAJOR versions stay manual, through CT), then runs `collect`, counts the
+   Questions of the grown raw dataset with `so-tagger raw-questions`, and runs `prepare` and
    `split --previous-split`. It needs a published Release: with none, there is nothing to
    compare a Candidate with, and the first one comes from CT. The
    [StackExchange key](#the-stackexchange-key) is optional.
@@ -888,8 +890,8 @@ check that extension, and by compare for its Taggers.*
 3. **compare** runs [`so-tagger compare`](#comparing-a-candidate-with-the-production-release)
    against the Taggers of the Production release, and fails when one of the Candidate's is worse.
 4. **docs** regenerates the [generated blocks](development.md#generated-documentation-blocks) for
-   the computed version. It comes after the training because those blocks quote the Candidate's
-   metrics.
+   the computed version, quoting the size of the grown raw dataset (`--raw-questions`). It comes
+   after the training because those blocks quote the Candidate's metrics.
 5. **summary** always runs: the version, the Questions asked for, collected and appended, each
    quality-gate verdict, and the comparison with both micro-F1 side by side.
 

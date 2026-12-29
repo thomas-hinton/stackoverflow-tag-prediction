@@ -137,9 +137,23 @@ jobs:
       # edited by hand cannot reproduce itself. With no Release at all, the whole split is drawn.
       - name: Check that the split is reproducible
         run: |
+          production=$(gh release list --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [ -n "$production" ]; then
+            fix=(
+              "git fetch origin tag $production"
+              "previous=\$(mktemp -d) && git archive $production data/splits | tar -x -C \"\$previous\""
+              "uv run so-tagger prepare && uv run so-tagger split --previous-split \"\$previous/data/splits\""
+            )
+          else
+            fix=("uv run so-tagger prepare && uv run so-tagger split")
+          fi
+          if [ ! -d data/splits ]; then
+            echo "::error::There is no split in data/splits/ to check. Generate it with the commands below and commit data/splits/, or hand it over with the caller's data (docs/operations.md, \"Regenerating the split\")."
+            printf '%s\n' "${fix[@]}"
+            exit 1
+          fi
           given="$(mktemp -d)/splits"
           mv data/splits "$given"
-          production=$(gh release list --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
           uv run so-tagger prepare
           if [ -n "$production" ]; then
             echo "Extending the Previous split of the Production release $production."
@@ -148,15 +162,9 @@ jobs:
             mkdir -p "$previous"
             git archive "$production" data/splits | tar -x -C "$previous"
             uv run so-tagger split --previous-split "$previous/data/splits"
-            fix=(
-              "git fetch origin tag $production"
-              "previous=\$(mktemp -d) && git archive $production data/splits | tar -x -C \"\$previous\""
-              "uv run so-tagger prepare && uv run so-tagger split --previous-split \"\$previous/data/splits\""
-            )
           else
             echo "No Release yet: drawing the whole split."
             uv run so-tagger split
-            fix=("uv run so-tagger prepare && uv run so-tagger split")
           fi
           if ! diff --recursive --brief "$given" data/splits; then
             echo "::error::The regenerated split differs from the one given in data/splits/. Regenerate it with the commands below, commit data/splits/, or restore the data and configuration it was made from (docs/operations.md, \"Regenerating the split\")."
