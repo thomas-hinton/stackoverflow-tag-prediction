@@ -685,8 +685,11 @@ artifacts.*
    - **prepare** checks that the tag and Release are not taken, then regenerates the split from
      the committed raw dataset and `config.toml` with `prepare` and `split --previous-split`,
      the Previous split being read from the Production release's tag (a plain `split` when
-     there is no Release): the run fails if `data/splits/` differs from the committed files. See
-     [Regenerating the split](#regenerating-the-split).
+     there is no Release): the run fails if the result differs from the given `data/splits/`. See
+     [Regenerating the split](#regenerating-the-split). A caller that has not committed its data
+     hands it over as an artifact of the run holding the content of `data/`, named by the
+     optional `data_artifact` input: it replaces the committed data, under the same check. CT
+     never does, the [pipeline](#the-automated-pipeline)'s dry run does.
    - **train-linear** and **train-transformer** run in parallel on the commit **prepare**
      resolved. Each one trains its Tagger, evaluates it on the test split, packages the Release
      assets and runs the quality gate: `so-tagger gate` compares the test micro-F1 with the floor
@@ -772,7 +775,8 @@ template's line, and no Release is created with broken notes. Each part of the n
 A Release launched by hand from CT has no comparison file: its notes have no data or comparison
 section. The publish block takes the comparison artifact (holding `comparison.json` at its root),
 the pull request and the demo URL through its optional `comparison_artifact`, `pull_request_url`
-and `demo_url` inputs; no workflow passes them yet, the pipeline will.
+and `demo_url` inputs; no workflow passes them yet, the [pipeline](#the-automated-pipeline)'s real
+run will.
 
 ```bash
 uv run so-tagger release-notes --metrics metrics/linear-test.json \
@@ -834,6 +838,74 @@ uv run so-tagger compare --production-dir production   # Candidate in artifacts/
 The tolerance, `[comparison] tolerance` in `config.toml`, is 0.01: the Candidate passes when
 its micro-F1 reaches the Production release's minus 0.01. Its comment there says what noise it
 absorbs.
+
+### The automated pipeline
+
+The [pipeline workflow](../.github/workflows/pipeline.yml) chains everything above, from a number
+of Questions to collect to the verdict on the Candidate trained on the grown dataset. Only its
+**dry run** exists for now: it pushes nothing, opens no pull request, creates no tag or Release
+and deploys nothing. Launch it from **Actions → Pipeline → Run workflow**, or:
+
+```bash
+gh workflow run pipeline.yml                      # default_questions (1,000) more Questions
+gh workflow run pipeline.yml -f n_questions=200   # a given number
+```
+
+| Input | Meaning |
+| --- | --- |
+| `n_questions` | Questions to collect; empty for `default_questions` of `config.toml`. A number above a cap of `[collection]` is refused before anything else. |
+| `dry_run` | Default `true`, the only supported value: a launch with `false` fails at once. |
+
+```mermaid
+flowchart LR
+    dispatch(["workflow_dispatch<br/>n_questions, dry_run"]) --> collect["collect<br/>caps, next version,<br/>collect, prepare, split"]
+    collect --> train["train block (ct-train.yml)<br/>train, evaluate,<br/>package, gate"]
+    train --> compare["compare<br/>Candidate against the<br/>Production release"]
+    train --> docs["docs<br/>so-tagger docs with the<br/>Candidate's metrics"]
+    compare --> summary["summary"]
+    docs --> summary
+    collect -.-> data[("pipeline-data-vX.Y.Z")]
+    data -.-> train
+    data -.-> compare
+    release[("Production release<br/>split and Taggers")] -.-> collect
+    release -.-> compare
+    compare -.-> comparison[("pipeline-comparison-vX.Y.Z")]
+    docs -.-> documentation[("pipeline-docs-vX.Y.Z")]
+```
+
+*Look at the dashed arrows: nothing is committed, so the grown data travels as an artifact, and
+the Production release is read twice, for the Previous split and for the comparison.*
+
+1. **collect** checks the inputs and both caps (`so-tagger collect --check-only`), computes the
+   version with `so-tagger next-version` (a MINOR bump of the Production release: `v1.2.0` gives
+   `1.3.0`; PATCH and MAJOR versions stay manual, through CT), then runs `collect`, `prepare` and
+   `split --previous-split`. It needs a published Release: with none, there is nothing to
+   compare a Candidate with, and the first one comes from CT. The
+   [StackExchange key](#the-stackexchange-key) is optional.
+2. **train** calls the CT train block on that data.
+3. **compare** runs [`so-tagger compare`](#comparing-a-candidate-with-the-production-release)
+   against the Taggers of the Production release, and fails when one of the Candidate's is worse.
+4. **docs** regenerates the [generated blocks](development.md#generated-documentation-blocks) for
+   the computed version. It comes after the training because those blocks quote the Candidate's
+   metrics.
+5. **summary** always runs: the version, the Questions asked for, collected and appended, each
+   quality-gate verdict, and the comparison with both micro-F1 side by side.
+
+**compare** and **docs** also run when a Tagger failed its quality gate, so that a run gives every
+verdict. They are skipped when a Tagger never reached its gate.
+
+The run is green only when both gates and the comparison pass. Its artifacts are kept either way:
+
+| Artifact | Content |
+| --- | --- |
+| `pipeline-data-vX.Y.Z` | The content of `data/`: the grown raw dataset, the prepared data and the split. |
+| `<kind>-tagger-vX.Y.Z`, `<kind>-verdict-vX.Y.Z` | The Candidate's Taggers, metrics files and gate results, as in a CT run. |
+| `pipeline-comparison-vX.Y.Z` | `comparison.json` and `comparison.md`. |
+| `pipeline-docs-vX.Y.Z` | The README, the report with its charts and metrics files, and this guide, regenerated. |
+
+The commit recorded in a dry run's metrics files is the one the run was launched on: it holds the
+code, not the grown data. The pipeline holds the `ct` concurrency group, so a pipeline run and a
+CT run never overlap: the later one waits.
 
 ### Reading a failed run
 

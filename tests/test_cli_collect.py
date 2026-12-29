@@ -277,6 +277,30 @@ def test_a_run_that_would_exceed_the_total_cap_is_refused_before_any_request(
     assert raw.read_bytes() == before
 
 
+def test_check_only_accepts_a_run_within_the_caps_without_collecting(
+    fixture_config: Path, raw: Path, stackexchange: FakeStackExchange
+) -> None:
+    before = raw.read_bytes()
+
+    result = collect(stackexchange, raw, fixture_config, "--check-only")
+
+    assert result.exit_code == 0, result.output
+    # The fixture dataset holds 73 Questions; the fixture configuration asks for 50 by default.
+    assert "50 Questions can be collected: the dataset would hold up to 123" in result.output
+    assert stackexchange.requests == []
+    assert raw.read_bytes() == before
+
+
+def test_check_only_refuses_a_run_above_a_cap(
+    fixture_config: Path, raw: Path, stackexchange: FakeStackExchange
+) -> None:
+    result = collect(stackexchange, raw, fixture_config, "--check-only", "--count", "201")
+
+    assert result.exit_code == 1
+    assert "above the per-run cap of 200" in result.output
+    assert stackexchange.requests == []
+
+
 def test_a_backoff_from_the_api_is_honoured_before_the_next_request(
     fixture_config: Path, raw: Path, stackexchange: FakeStackExchange
 ) -> None:

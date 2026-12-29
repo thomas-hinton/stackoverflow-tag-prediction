@@ -55,6 +55,7 @@ from so_tagger.release import (
     RELEASE_NOTES_TEMPLATE,
     ReleaseError,
     check_release_tag,
+    next_minor_version,
     package_tagger,
     release_notes,
 )
@@ -210,15 +211,19 @@ def collect(
     api_url: Annotated[
         str, typer.Option(envvar="STACKEXCHANGE_API_URL", help="StackExchange API base URL.")
     ] = API_URL,
+    check_only: Annotated[
+        bool,
+        typer.Option("--check-only", help="Check both caps, then stop without collecting."),
+    ] = False,
 ) -> None:
     """Grow the raw dataset with StackOverflow Questions from the StackExchange API.
 
     Walks back in time from the oldest Question in the dataset, keeping Questions whose score
     reaches `min_score` in [collection], with any Tags, and appends them in the raw format,
     skipping post ids the dataset already holds. Runs above the per-run cap, or that would take
-    the dataset above the total cap, are refused before any request. Sends the key in the
-    STACKEXCHANGE_KEY environment variable when it is set. Collecting fewer Questions than asked
-    is a warning; collecting none fails and leaves the dataset untouched.
+    the dataset above the total cap, are refused before any request; --check-only stops there.
+    Sends the key in the STACKEXCHANGE_KEY environment variable when it is set. Collecting fewer
+    Questions than asked is a warning; collecting none fails and leaves the dataset untouched.
     """
     with _user_errors():
         settings = load_config(config).collection
@@ -227,6 +232,12 @@ def collect(
             raise DatasetError(f"Raw dataset not found: {raw}")
         questions = read_raw_questions(raw)
         check_caps(requested, len(questions), settings)
+        if check_only:
+            typer.echo(
+                f"{requested} Questions can be collected: the dataset would hold up to "
+                f"{len(questions) + requested}, within both caps."
+            )
+            return
         key = os.environ.get(STACKEXCHANGE_KEY_ENV) or None
         if key is None:
             typer.echo(
@@ -574,6 +585,26 @@ def package(
     typer.echo(f"Packaged the {tagger} Tagger as version {release_tag}: {assets.archive}")
     if assets.metrics is not None:
         typer.echo(f"Metrics file copied to {assets.metrics}")
+
+
+@app.command("next-version")
+def next_version(
+    latest_release_tag: Annotated[
+        str | None,
+        typer.Argument(
+            help="Tag of the latest Release, vMAJOR.MINOR.PATCH; leave it out when there is none.",
+            show_default=False,
+        ),
+    ] = None,
+) -> None:
+    """Print the next MINOR version, without the v: v1.2.0 gives 1.3.0, no Release gives 0.1.0.
+
+    The pipeline versions its Candidate with it. PATCH and MAJOR versions are chosen by hand,
+    through the CT workflow.
+    """
+    with _user_errors():
+        version = next_minor_version(latest_release_tag)
+    typer.echo(version)
 
 
 @app.command("release-notes")

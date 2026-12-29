@@ -284,7 +284,16 @@ gh workflow run ct.yml -f version=1.2.0 -f dry_run=true  # everything except the
 gh run watch
 ```
 
-A run takes about 35 minutes, most of it the Transformer tagger's fine-tuning. The inputs, the
+The [pipeline workflow](.github/workflows/pipeline.yml) goes further back: it collects new
+Questions, trains a Candidate on the grown dataset and compares it with the Production release.
+For now it only runs dry, publishing nothing
+([operations](docs/operations.md#the-automated-pipeline)):
+
+```bash
+gh workflow run pipeline.yml -f n_questions=200
+```
+
+A training run takes about 35 minutes, most of it the Transformer tagger's fine-tuning. The inputs, the
 job graph, the quality-gate floors, how to read a failed run and the manual fallback are in
 [docs/operations.md](docs/operations.md#training-and-releasing).
 
@@ -308,8 +317,8 @@ job graph, the quality-gate floors, how to read a failed run and the manual fall
   the Streamlit page that renders its answers.
 - The **Dockerfile** and **`Dockerfile.demo`** build the API image and the demo image;
   **`compose.yaml`** runs both; **`render.yaml`** deploys them on Render. The workflows in
-  `.github/workflows/` are CI, CT (with its train and publish building blocks), CD and the
-  Render deployment.
+  `.github/workflows/` are CI, CT (with its train and publish building blocks), the pipeline,
+  CD and the Render deployment.
 
 ## Contributing
 
