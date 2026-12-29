@@ -1,10 +1,11 @@
-"""Seam 10 style: the CT and deployment workflows, read as GitHub reads them.
+"""Seam 10 style: the CT, pipeline and deployment workflows, read as GitHub reads them.
 
 A workflow run cannot be started from the tests: they check the contracts between the manual CT
 entry point, its two reusable building blocks (train and publish) and the CD workflow, so that a
 change on either side of a `workflow_call` cannot silently break a training run or a Release.
-They also check the Render deployment's inputs, and its secrets against those the operations
-guide tells the maintainer to create.
+They check that the pipeline's dry run trains through the same train block, never overlaps a CT
+run and publishes nothing. They also check the Render deployment's inputs, and its secrets
+against those the operations guide tells the maintainer to create.
 """
 
 import io
@@ -32,6 +33,7 @@ CT = "ct.yml"
 TRAIN = "ct-train.yml"
 PUBLISH = "ct-publish.yml"
 CD = "cd.yml"
+PIPELINE = "pipeline.yml"
 
 Workflow = dict[str, Any]
 
@@ -338,8 +340,8 @@ class ReleasedRepository:
         self.commit("v1.0.0")
         git(self.repo, "tag", "v1.0.0")
 
-    def collect_and_extend(self) -> None:
-        """Grow the raw dataset to the whole fixture and commit the append-only split."""
+    def collect_and_extend(self, *, commit: bool = True) -> None:
+        """Grow the raw dataset to the whole fixture and extend the split, committed or not."""
         self.raw.write_text(FIXTURE_DATASET.read_text(encoding="utf-8"), encoding="utf-8")
         previous = self.repo.parent / "previous"
         previous.mkdir()
@@ -353,7 +355,8 @@ class ReleasedRepository:
             tar.extractall(previous, filter="data")
         so_tagger(self.repo, "prepare")
         so_tagger(self.repo, "split", "--previous-split", str(previous / "data" / "splits"))
-        self.commit("Collect Questions")
+        if commit:
+            self.commit("Collect Questions")
 
     def check(self, latest_release: str) -> subprocess.CompletedProcess[str]:
         """Run the reproducibility step of the train block as GitHub runs it."""
@@ -417,6 +420,61 @@ def test_the_split_check_redraws_the_whole_split_when_there_is_no_release(
 
     assert result.returncode == 1
     assert "uv run so-tagger prepare && uv run so-tagger split\n" in result.stdout
+
+
+def test_the_split_check_accepts_the_uncommitted_data_a_caller_hands_over(
+    released: ReleasedRepository,
+) -> None:
+    # As after the download of `data_artifact`: the grown data is in data/, not in a commit.
+    released.collect_and_extend(commit=False)
+
+    result = released.check(latest_release="v1.0.0")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_the_split_check_rejects_uncommitted_data_whose_split_was_not_extended(
+    released: ReleasedRepository,
+) -> None:
+    released.collect_and_extend(commit=False)
+    git(released.repo, "checkout", "--", "data/splits")
+
+    result = released.check(latest_release="v1.0.0")
+
+    assert result.returncode == 1
+    assert "::error::" in result.stdout
+
+
+def test_the_split_check_rejects_data_without_a_split_and_says_how_to_generate_it(
+    released: ReleasedRepository,
+) -> None:
+    # As on a ref, or with handed-over data, that has no data/splits/.
+    git(released.repo, "rm", "--quiet", "-r", "data/splits")
+    released.commit("Remove the split")
+
+    result = released.check(latest_release="v1.0.0")
+
+    assert result.returncode == 1
+    assert "::error::There is no split in data/splits/" in result.stdout
+    assert '"Regenerating the split"' in result.stdout
+    assert "git archive v1.0.0 data/splits" in result.stdout
+    assert "so-tagger split --previous-split" in result.stdout
+
+
+def test_the_train_block_reads_the_callers_data_in_every_job_that_uses_it() -> None:
+    data_input = load(TRAIN)["on"]["workflow_call"]["inputs"]["data_artifact"]
+    assert data_input["required"] is False
+    assert data_input["default"] == ""
+
+    for job, reader in (("prepare", "so-tagger prepare"), ("train", "so-tagger train")):
+        steps = load(TRAIN)["jobs"][job]["steps"]
+        (download,) = downloads(TRAIN, job)
+        checkout = next(step for step in steps if "actions/checkout" in step.get("uses", ""))
+        read = next(step for step in steps if reader in step.get("run", ""))
+
+        assert download["if"] == "${{ inputs.data_artifact != '' }}"
+        assert download["with"] == {"name": "${{ inputs.data_artifact }}", "path": "data"}
+        assert steps.index(checkout) < steps.index(download) < steps.index(read)
 
 
 VERDICTS_STEP = "Read the gate verdicts"
@@ -547,3 +605,182 @@ def test_the_publish_block_downloads_only_the_tagger_artifacts() -> None:
         assert step["with"].get("pattern") == f"*-tagger-{RELEASE_TAG}" or (
             "pattern" not in step["with"] and step["with"].get("name")
         )
+
+
+def test_the_pipeline_is_launched_by_hand_with_a_number_of_questions_as_a_dry_run() -> None:
+    triggers = load(PIPELINE)["on"]
+
+    assert set(triggers) == {"workflow_dispatch"}
+    inputs = {
+        name: {key: value for key, value in spec.items() if key != "description"}
+        for name, spec in triggers["workflow_dispatch"]["inputs"].items()
+    }
+    # An empty n_questions means `default_questions` of config.toml, its only definition.
+    assert inputs == {
+        "n_questions": {"required": False, "type": "string", "default": ""},
+        "dry_run": {"required": False, "type": "boolean", "default": True},
+    }
+
+
+def test_the_pipeline_never_overlaps_a_ct_run() -> None:
+    pipeline = load(PIPELINE)
+
+    assert pipeline["concurrency"] == {"group": "ct", "cancel-in-progress": False}
+    assert all("concurrency" not in job for job in pipeline["jobs"].values())
+
+
+def run_script(script: str, cwd: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    """Run a step's script with the shell GitHub uses by default."""
+    return run("bash", "-e", "-c", script, cwd=cwd, env={**os.environ, **env})
+
+
+@pytest.mark.parametrize(("dry_run", "code"), [("true", 0), ("false", 1)])
+def test_the_pipeline_refuses_a_real_run_for_now(tmp_path: Path, dry_run: str, code: int) -> None:
+    steps = load(PIPELINE)["jobs"]["collect"]["steps"]
+
+    result = run_script(steps[0]["run"], tmp_path, DRY_RUN=dry_run)
+
+    assert steps[0]["env"] == {"DRY_RUN": "${{ inputs.dry_run }}"}
+    assert result.returncode == code
+    assert ("::error::" in result.stdout) == (code == 1)
+
+
+def test_the_pipeline_checks_the_caps_and_the_version_before_collecting() -> None:
+    runs = [step.get("run", "") for step in load(PIPELINE)["jobs"]["collect"]["steps"]]
+    order = [
+        next(index for index, script in enumerate(runs) if command in script)
+        for command in (
+            "so-tagger collect --check-only",
+            "so-tagger next-version",
+            'so-tagger collect "${count[@]}"',
+            "so-tagger split --previous-split",
+        )
+    ]
+
+    assert order == sorted(set(order))
+
+
+def test_the_pipeline_trains_on_its_uncommitted_data_through_the_train_block() -> None:
+    pipeline = load(PIPELINE)
+    _, train = job_calling(pipeline, TRAIN)
+    (upload,) = steps_using(PIPELINE, "collect", "actions/upload-artifact")
+    tag = "${{ needs.collect.outputs.release_tag }}"
+
+    assert train["needs"] == "collect"
+    assert train["with"] == {"release_tag": tag, "data_artifact": f"pipeline-data-{tag}"}
+    assert upload["with"]["name"] == "pipeline-data-${{ steps.version.outputs.release_tag }}"
+    assert upload["with"]["path"] == "data/"
+
+
+def test_the_pipeline_reads_only_the_documented_stackexchange_key() -> None:
+    text = (WORKFLOWS / PIPELINE).read_text(encoding="utf-8")
+    steps = load(PIPELINE)["jobs"]["collect"]["steps"]
+    readers = [step["name"] for step in steps if "secrets." in str(step)]
+
+    assert set(re.findall(r"secrets\.(\w+)", text)) == {"STACKEXCHANGE_KEY"}
+    assert readers == ["Collect Questions"]
+    assert "gh secret set STACKEXCHANGE_KEY" in OPERATIONS.read_text(encoding="utf-8")
+
+
+def test_the_pipeline_dry_run_publishes_nothing() -> None:
+    pipeline = load(PIPELINE)
+    text = (WORKFLOWS / PIPELINE).read_text(encoding="utf-8")
+
+    # Read-only permissions, and only the train block called: no publication, image or deployment.
+    assert pipeline["permissions"] == {"contents": "read"}
+    assert all(
+        job.get("permissions", {}) in ({}, {"contents": "read"})
+        for job in pipeline["jobs"].values()
+    )
+    assert set(calls(pipeline)) == {TRAIN}
+    for command in ("git push", "git tag", "gh pr", "gh release create"):
+        assert command not in text
+
+
+def test_each_pipeline_job_downloads_only_what_it_reads() -> None:
+    tag = "${{ needs.collect.outputs.release_tag }}"
+
+    def wanted(job: str) -> set[str]:
+        return {
+            step["with"].get("pattern") or step["with"]["name"] for step in downloads(PIPELINE, job)
+        }
+
+    assert wanted("compare") == {f"pipeline-data-{tag}", f"*-tagger-{tag}"}
+    assert wanted("docs") == {f"*-verdict-{tag}"}
+    assert wanted("summary") == {f"*-verdict-{tag}", f"pipeline-comparison-{tag}"}
+    # Whatever happened before, the summary is written.
+    assert load(PIPELINE)["jobs"]["summary"]["if"] == "${{ always() }}"
+    for step in downloads(PIPELINE, "summary"):
+        assert step["continue-on-error"] is True
+
+
+def test_the_pipeline_docs_quote_the_size_of_the_grown_raw_dataset() -> None:
+    pipeline = load(PIPELINE)
+    collection = step_script(PIPELINE, "collect", "Collect Questions")
+    regenerate = step_script(PIPELINE, "docs", "Regenerate the documentation blocks")
+
+    # Counted once the Questions are appended, and handed over as a job output, not an artifact.
+    assert collection.index("so-tagger collect") < collection.index("so-tagger raw-questions")
+    assert 'echo "raw_questions=$raw_questions" >> "$GITHUB_OUTPUT"' in collection
+    assert (
+        pipeline["jobs"]["collect"]["outputs"]["raw_questions"]
+        == "${{ steps.collection.outputs.raw_questions }}"
+    )
+    assert pipeline["jobs"]["docs"]["env"]["RAW_QUESTIONS"] == (
+        "${{ needs.collect.outputs.raw_questions }}"
+    )
+    assert '--raw-questions "$RAW_QUESTIONS"' in regenerate
+
+
+def write_pipeline_summary(tmp_path: Path, **env: str) -> str:
+    output = tmp_path / "summary.md"
+    output.touch()
+    values = {
+        "RELEASE_TAG": "v1.5.0",
+        "PRODUCTION": "v1.4.0",
+        "COLLECTION": "Asked for 200 Questions: 190 collected, 180 appended, 10 already.",
+        "LINEAR_GATE": "passed",
+        "TRANSFORMER_GATE": "failed",
+        **env,
+    }
+    script = step_script(PIPELINE, "summary", "Write the summary")
+    result = run_script(script, tmp_path, GITHUB_STEP_SUMMARY=str(output), **values)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return output.read_text(encoding="utf-8")
+
+
+def test_the_pipeline_summary_shows_the_version_the_counts_and_every_verdict(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "gate").mkdir()
+    (tmp_path / "gate" / "linear.txt").write_text("Quality gate passed: linear.\n")
+    (tmp_path / "gate" / "transformer.txt").write_text("Error: Quality gate failed: 0.1.\n")
+    (tmp_path / "comparison").mkdir()
+    table = "## Candidate (v1.5.0) against the Production release (v1.4.0): failed\n"
+    (tmp_path / "comparison" / "comparison.md").write_text(table)
+
+    summary = write_pipeline_summary(tmp_path)
+
+    assert "Candidate v1.5.0" in summary
+    assert "Production release v1.4.0" in summary
+    assert "Asked for 200 Questions: 190 collected, 180 appended" in summary
+    assert "| linear | passed | Quality gate passed: linear. |" in summary
+    assert "| transformer | failed | Quality gate failed: 0.1. |" in summary
+    assert table in summary
+    assert "Dry run: nothing published" in summary
+
+
+def test_the_pipeline_summary_says_what_did_not_run(tmp_path: Path) -> None:
+    summary = write_pipeline_summary(tmp_path, LINEAR_GATE="", TRANSFORMER_GATE="not-run")
+
+    assert "| linear | unknown |" in summary
+    assert "| transformer | not-run |" in summary
+    assert "No comparison" in summary
+    assert "Dry run: nothing published" in summary
+
+
+def test_the_pipeline_summary_says_when_no_candidate_was_versioned(tmp_path: Path) -> None:
+    summary = write_pipeline_summary(tmp_path, RELEASE_TAG="", PRODUCTION="", COLLECTION="")
+
+    assert "stopped before collecting" in summary
+    assert "nothing published" in summary

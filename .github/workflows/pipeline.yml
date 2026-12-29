@@ -1,0 +1,335 @@
+name: Pipeline
+
+# The automated pipeline, launched by hand: from a number of Questions to collect to the verdict
+# on the Candidate trained on the grown dataset. Only the dry run exists for now: it pushes
+# nothing, opens no pull request, creates no tag or Release and deploys nothing. Everything it
+# makes is left in the run's artifacts.
+#
+#   collect ── train (ct-train.yml) ──┬── compare ──┬── summary
+#                                     └── docs ─────┘
+#
+# The grown data is not committed: `collect` uploads data/ as an artifact, which the train block
+# trains on. Each job downloads only what it reads.
+on:
+  workflow_dispatch:
+    inputs:
+      n_questions:
+        description: "Questions to collect; empty for default_questions in config.toml (1,000)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Publish nothing; only dry runs are supported for now"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Shared with CT: a pipeline run and a CT run never overlap, the later one waits.
+concurrency:
+  group: ct
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      release_tag: ${{ steps.version.outputs.release_tag }}
+      production: ${{ steps.version.outputs.production }}
+      collection: ${{ steps.collection.outputs.report }}
+      raw_questions: ${{ steps.collection.outputs.raw_questions }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      N_QUESTIONS: ${{ inputs.n_questions }}
+    steps:
+      - name: Refuse a real run
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" != "true" ]; then
+            echo "::error::The pipeline only supports dry runs for now: launch it with dry_run set to true."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      # setup-uv publishes no floating major tag (`@v10` does not resolve): pin a full version.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # The CLI also refuses a number that is not a positive integer.
+      - name: Check the number of Questions and both caps
+        run: |
+          count=()
+          if [ -n "$N_QUESTIONS" ]; then count=(--count "$N_QUESTIONS"); fi
+          uv run so-tagger collect --check-only "${count[@]}"
+
+      - name: Compute the next version
+        id: version
+        run: |
+          production=$(gh release list --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [ -z "$production" ]; then
+            echo "::error::There is no published Release to compare a Candidate with: publish the first one with the CT workflow."
+            exit 1
+          fi
+          version=$(uv run so-tagger next-version "$production")
+          echo "Production release $production: the Candidate is v$version."
+          {
+            echo "production=$production"
+            echo "release_tag=v$version"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Collect Questions
+        id: collection
+        env:
+          STACKEXCHANGE_KEY: ${{ secrets.STACKEXCHANGE_KEY }}
+        run: |
+          count=()
+          if [ -n "$N_QUESTIONS" ]; then count=(--count "$N_QUESTIONS"); fi
+          report=$(uv run so-tagger collect "${count[@]}")
+          echo "$report"
+          {
+            echo "report<<END_OF_REPORT"
+            echo "$report"
+            echo "END_OF_REPORT"
+          } >> "$GITHUB_OUTPUT"
+          # The size of the grown raw dataset, quoted in the regenerated report.
+          raw_questions=$(uv run so-tagger raw-questions)
+          echo "raw_questions=$raw_questions" >> "$GITHUB_OUTPUT"
+
+      # The split extends the Previous split, read from the Production release's tag (ADR 0008).
+      - name: Prepare the data and extend the split
+        env:
+          PRODUCTION: ${{ steps.version.outputs.production }}
+        run: |
+          set -o pipefail
+          git fetch --quiet --depth=1 origin "refs/tags/$PRODUCTION:refs/tags/$PRODUCTION"
+          previous=$(mktemp -d)
+          git archive "$PRODUCTION" data/splits | tar -x -C "$previous"
+          uv run so-tagger prepare
+          uv run so-tagger split --previous-split "$previous/data/splits"
+
+      # The raw dataset, the prepared data and the split.
+      - name: Upload the data
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-data-${{ steps.version.outputs.release_tag }}
+          path: data/
+          if-no-files-found: error
+
+  train:
+    name: train
+    needs: collect
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ct-train.yml
+    with:
+      release_tag: ${{ needs.collect.outputs.release_tag }}
+      data_artifact: pipeline-data-${{ needs.collect.outputs.release_tag }}
+
+  # Also runs when a Tagger failed its quality gate, so that a run gives every verdict, but not
+  # when a Tagger never reached its gate: there is then no whole Candidate to compare.
+  compare:
+    name: compare
+    needs: [collect, train]
+    if: >-
+      ${{ !cancelled()
+      && contains(fromJSON('["passed", "failed"]'), needs.train.outputs.linear_gate)
+      && contains(fromJSON('["passed", "failed"]'), needs.train.outputs.transformer_gate) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.train.outputs.commit }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-suffix: transformer
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen --extra transformer
+
+      - name: Download the data
+        uses: actions/download-artifact@v8
+        with:
+          name: pipeline-data-${{ needs.collect.outputs.release_tag }}
+          path: data
+
+      - name: Download the Candidate's Taggers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "*-tagger-${{ needs.collect.outputs.release_tag }}"
+          merge-multiple: true
+
+      - name: Download the Production release's Taggers and unpack both
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCTION: ${{ needs.collect.outputs.production }}
+        run: |
+          gh release download "$PRODUCTION" --pattern "*-tagger.tar.gz" --dir production
+          for kind in linear transformer; do
+            mkdir -p "production/$kind" "artifacts/$kind"
+            tar -xzf "production/$kind-tagger.tar.gz" -C "production/$kind"
+            tar -xzf "dist/$kind-tagger.tar.gz" -C "artifacts/$kind"
+          done
+
+      # Fails when a Tagger of the Candidate is worse than the Production release's.
+      - name: Compare the Candidate with the Production release
+        run: uv run so-tagger compare --production-dir production
+
+      - name: Upload the comparison
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-comparison-${{ needs.collect.outputs.release_tag }}
+          path: |
+            metrics/comparison.json
+            metrics/comparison.md
+          if-no-files-found: warn
+
+  # The generated blocks quote the Candidate's metrics, so they can only be regenerated once it
+  # is trained. A rejected Candidate gets its documentation too.
+  docs:
+    name: docs
+    needs: [collect, train]
+    if: >-
+      ${{ !cancelled()
+      && contains(fromJSON('["passed", "failed"]'), needs.train.outputs.linear_gate)
+      && contains(fromJSON('["passed", "failed"]'), needs.train.outputs.transformer_gate) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RELEASE_TAG: ${{ needs.collect.outputs.release_tag }}
+      RAW_QUESTIONS: ${{ needs.collect.outputs.raw_questions }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.train.outputs.commit }}
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-suffix: docs
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen --group docs
+
+      - name: Download the Candidate's metrics
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "*-verdict-${{ needs.collect.outputs.release_tag }}"
+          merge-multiple: true
+
+      # The metrics files go where scripts/refresh_report.sh puts those of a Release. The report
+      # quotes the size of the grown raw dataset next to the Questions the Taggers were scored on.
+      - name: Regenerate the documentation blocks
+        run: |
+          data_dir="docs/report-data/$RELEASE_TAG"
+          mkdir -p "$data_dir"
+          for kind in linear transformer; do
+            cp "metrics/$kind-test.json" "$data_dir/$kind-metrics.json"
+          done
+          uv run --group docs so-tagger docs --release-tag "$RELEASE_TAG" \
+            --metrics "$data_dir/linear-metrics.json" --metrics "$data_dir/transformer-metrics.json" \
+            --raw-questions "$RAW_QUESTIONS"
+
+      - name: Upload the documentation
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-docs-${{ needs.collect.outputs.release_tag }}
+          path: |
+            README.md
+            docs/report.md
+            docs/operations.md
+            docs/images/report/
+            docs/report-data/${{ needs.collect.outputs.release_tag }}/
+          if-no-files-found: error
+
+  summary:
+    name: summary
+    needs: [collect, train, compare, docs]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # A failed or slow download still leaves the summary.
+      - name: Download the gate verdicts
+        if: ${{ needs.collect.outputs.release_tag != '' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
+        with:
+          pattern: "*-verdict-${{ needs.collect.outputs.release_tag }}"
+          merge-multiple: true
+
+      - name: Download the comparison
+        if: ${{ contains(fromJSON('["success", "failure"]'), needs.compare.result) }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
+        with:
+          name: pipeline-comparison-${{ needs.collect.outputs.release_tag }}
+          path: comparison
+
+      - name: Write the summary
+        env:
+          RELEASE_TAG: ${{ needs.collect.outputs.release_tag }}
+          PRODUCTION: ${{ needs.collect.outputs.production }}
+          COLLECTION: ${{ needs.collect.outputs.collection }}
+          LINEAR_GATE: ${{ needs.train.outputs.linear_gate }}
+          TRANSFORMER_GATE: ${{ needs.train.outputs.transformer_gate }}
+        run: |
+          {
+            if [ -z "$RELEASE_TAG" ]; then
+              echo "# Pipeline"
+              echo
+              echo "**The run stopped before collecting**: the log of the collect job says why."
+            else
+              echo "# Pipeline: Candidate $RELEASE_TAG"
+              echo
+              echo "Next version after the Production release $PRODUCTION."
+              echo
+              echo "## Collection"
+              echo
+              echo '```text'
+              echo "${COLLECTION:-No Question collected: the log of the collect job says why.}"
+              echo '```'
+              echo
+              echo "## Quality gates"
+              echo
+              echo "| Tagger | Verdict | Detail |"
+              echo "| --- | --- | --- |"
+              for kind in linear transformer; do
+                verdict=$LINEAR_GATE
+                if [ "$kind" = "transformer" ]; then verdict=$TRANSFORMER_GATE; fi
+                detail="see the train jobs"
+                if [ -s "gate/$kind.txt" ]; then detail=$(sed 's/^Error: //' "gate/$kind.txt"); fi
+                echo "| $kind | ${verdict:-unknown} | $detail |"
+              done
+              echo
+              # The table `so-tagger compare` wrote: micro-F1 side by side and the verdicts.
+              if [ -s comparison/comparison.md ]; then
+                cat comparison/comparison.md
+              else
+                echo "**No comparison** with the Production release: a job failed before it."
+              fi
+            fi
+            echo
+            echo "**Dry run: nothing published.** Whatever was produced is in the run's artifacts."
+          } >> "$GITHUB_STEP_SUMMARY"

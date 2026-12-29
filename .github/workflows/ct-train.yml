@@ -1,6 +1,6 @@
 name: CT train
 
-# Reusable building block of CT: checks that the committed split is reproducible, trains the
+# Reusable building block of CT: checks that the split is reproducible, trains the
 # requested Taggers in parallel, evaluates them on the test split, packages them with the Release
 # tag they will carry and runs each quality gate. It runs on any ref (a pull request branch
 # included) and never creates a tag or a Release: the Taggers, their metrics files and the gate
@@ -12,6 +12,9 @@ name: CT train
 # kilobytes). A job downloads only what it reads: the verdicts and the summary come from the
 # verdict artifacts, so a slow download of the Transformer tagger (about 247 MB) cannot cancel
 # them.
+#
+# It trains on the data committed at the ref, or on the data of `data_artifact` when the caller
+# has not committed it (the pipeline's dry run).
 #
 #   prepare ──┬── train-linear ──────┬── results
 #             └── train-transformer ─┘
@@ -32,6 +35,11 @@ on:
         default: both
       ref:
         description: "Branch, tag or commit to train on; defaults to the commit of the caller"
+        required: false
+        type: string
+        default: ""
+      data_artifact:
+        description: "Artifact of this run holding the content of data/ to train on (raw dataset and split); empty for the data committed at the ref"
         required: false
         type: string
         default: ""
@@ -92,6 +100,13 @@ jobs:
         id: commit
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Download the caller's data
+        if: ${{ inputs.data_artifact != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.data_artifact }}
+          path: data
+
       # Fails before hours of training rather than at publication.
       - name: Fail if the Release already exists
         run: |
@@ -114,15 +129,31 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
-      # The committed split is the reference both Taggers are compared on: training goes on only
-      # if the committed raw dataset and configuration still regenerate it byte for byte. The
-      # split is append-only (ADR 0008): it extends the Previous split, the one of the Production
-      # release (the latest published Release), read from that Release's tag rather than from
-      # data/splits/, so that a split edited by hand cannot reproduce itself. With no Release at
-      # all, the whole split is drawn.
+      # The split in data/splits/ (committed, or handed over by the caller) is the reference both
+      # Taggers are compared on: training goes on only if the raw dataset next to it and the
+      # configuration still regenerate it byte for byte. The split is append-only (ADR 0008): it
+      # extends the Previous split, the one of the Production release (the latest published
+      # Release), read from that Release's tag rather than from data/splits/, so that a split
+      # edited by hand cannot reproduce itself. With no Release at all, the whole split is drawn.
       - name: Check that the split is reproducible
         run: |
           production=$(gh release list --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [ -n "$production" ]; then
+            fix=(
+              "git fetch origin tag $production"
+              "previous=\$(mktemp -d) && git archive $production data/splits | tar -x -C \"\$previous\""
+              "uv run so-tagger prepare && uv run so-tagger split --previous-split \"\$previous/data/splits\""
+            )
+          else
+            fix=("uv run so-tagger prepare && uv run so-tagger split")
+          fi
+          if [ ! -d data/splits ]; then
+            echo "::error::There is no split in data/splits/ to check. Generate it with the commands below and commit data/splits/, or hand it over with the caller's data (docs/operations.md, \"Regenerating the split\")."
+            printf '%s\n' "${fix[@]}"
+            exit 1
+          fi
+          given="$(mktemp -d)/splits"
+          mv data/splits "$given"
           uv run so-tagger prepare
           if [ -n "$production" ]; then
             echo "Extending the Previous split of the Production release $production."
@@ -131,19 +162,12 @@ jobs:
             mkdir -p "$previous"
             git archive "$production" data/splits | tar -x -C "$previous"
             uv run so-tagger split --previous-split "$previous/data/splits"
-            fix=(
-              "git fetch origin tag $production"
-              "previous=\$(mktemp -d) && git archive $production data/splits | tar -x -C \"\$previous\""
-              "uv run so-tagger prepare && uv run so-tagger split --previous-split \"\$previous/data/splits\""
-            )
           else
             echo "No Release yet: drawing the whole split."
             uv run so-tagger split
-            fix=("uv run so-tagger prepare && uv run so-tagger split")
           fi
-          if ! git diff --exit-code --stat -- data/splits \
-            || [ -n "$(git status --porcelain -- data/splits)" ]; then
-            echo "::error::The regenerated split differs from the committed one in data/splits/. Regenerate it with the commands below, commit data/splits/, or restore the data and configuration it was made from (docs/operations.md, \"Regenerating the split\")."
+          if ! diff --recursive --brief "$given" data/splits; then
+            echo "::error::The regenerated split differs from the one given in data/splits/. Regenerate it with the commands below, commit data/splits/, or restore the data and configuration it was made from (docs/operations.md, \"Regenerating the split\")."
             printf '%s\n' "${fix[@]}"
             exit 1
           fi
@@ -171,6 +195,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.commit }}
+
+      - name: Download the caller's data
+        if: ${{ inputs.data_artifact != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.data_artifact }}
+          path: data
 
       # An empty gate result and a `not-run` verdict from the start keep gate/ in both artifacts
       # even when the job stops early; the gate fills them in.

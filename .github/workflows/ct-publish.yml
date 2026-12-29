@@ -7,8 +7,8 @@ name: CT publish
 # (`so-tagger release-notes`, src/so_tagger/templates/release-notes.md), for every Release. A
 # manual CT run gives only the required inputs. The optional comparison_artifact,
 # pull_request_url and demo_url inputs fill the template's pipeline sections (the comparison with
-# the Production release, the pull request, the public demo); the pipeline workflow, still to
-# come, is meant to pass them.
+# the Production release, the pull request, the public demo); the pipeline's real run, still to
+# come, is meant to pass them (its dry run publishes nothing).
 #
 # The Release is created with the default GITHUB_TOKEN, so no `release` event fires and the CD
 # workflow is not started twice: the caller calls CD itself through `workflow_call`.
