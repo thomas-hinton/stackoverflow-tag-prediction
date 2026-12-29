@@ -109,12 +109,14 @@ jobs:
             exit 1
           fi
 
+      # Only the Tagger artifacts, not every artifact of the run carrying the Release tag (the
+      # verdict artifacts, or the pipeline's data artifacts).
       - name: Download the Taggers
         uses: actions/download-artifact@v8
         with:
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
-          pattern: "*-${{ inputs.release_tag }}"
+          pattern: "*-tagger-${{ inputs.release_tag }}"
           merge-multiple: true
 
       # A Release always holds both Taggers.

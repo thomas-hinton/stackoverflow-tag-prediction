@@ -115,12 +115,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Download the Taggers
+      # Only the small verdict artifacts: a failed or slow download still leaves the summary.
+      - name: Download the verdicts
         if: ${{ needs.inputs.outputs.release_tag != '' }}
         continue-on-error: true
+        timeout-minutes: 3
         uses: actions/download-artifact@v8
         with:
-          pattern: "*-tagger-${{ needs.inputs.outputs.release_tag }}"
+          pattern: "*-verdict-${{ needs.inputs.outputs.release_tag }}"
           merge-multiple: true
 
       - name: Summary
