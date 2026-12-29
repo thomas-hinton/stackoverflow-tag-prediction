@@ -1,5 +1,7 @@
 # The split is append-only
 
+> **Note (#58)**: the pipeline's dry run commits nothing, so it hands its grown data and Split to the train block as an artifact. The check below is the same: the Split is regenerated from the Production release's tag and compared with the one handed over instead of the committed one. No Release comes from such a run.
+
 Since [ADR 0005](0005-split-frozen-per-release.md), the Split was redrawn on the whole grown dataset at each Release, so the new test split held Questions the Production release was **trained on**, and the comparison of [ADR 0006](0006-continuous-collection-and-candidate-comparison.md) favoured the Production release. On the pipeline's dry run (#72, 200 Questions collected), **535 of the 643** Questions of the new test split were in v1.3.0's training or validation split: v1.3.0 scored 0.8631 test micro-F1 with its Linear tagger and 0.7684 with its Transformer tagger, against about 0.51 on its own test split, so no Candidate (0.5442 and 0.5308) could ever be published.
 
 The Split of a Release now **extends the Previous split**, the Split of the Production release (the latest published Release), instead of redrawing it:

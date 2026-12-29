@@ -546,7 +546,7 @@ git add data/ && git commit -m "data: collect Questions and extend the split"
 Never edit `data/splits/` by hand, and never run `split` with `data/splits/` itself as the
 Previous split: the train block of CT reads the Previous split from the Production release's
 tag, regenerates the split with `prepare` and `split --previous-split`, and refuses to train if
-the result differs from the committed files by one byte. Its error prints the commands above
+the result differs from the given files by one byte. Its error prints the commands above
 with the tag filled in. With no Release at all (a fresh fork), there is no Previous split: CT
 runs a plain `split`, and so should you.
 
@@ -859,7 +859,7 @@ gh workflow run pipeline.yml -f n_questions=200   # a given number
 ```mermaid
 flowchart LR
     dispatch(["workflow_dispatch<br/>n_questions, dry_run"]) --> collect["collect<br/>caps, next version,<br/>collect, prepare, split"]
-    collect --> train["train block (ct-train.yml)<br/>train, evaluate,<br/>package, gate"]
+    collect --> train["train block (ct-train.yml)<br/>check the split, train,<br/>evaluate, package, gate"]
     train --> compare["compare<br/>Candidate against the<br/>Production release"]
     train --> docs["docs<br/>so-tagger docs with the<br/>Candidate's metrics"]
     compare --> summary["summary"]
@@ -868,13 +868,15 @@ flowchart LR
     data -.-> train
     data -.-> compare
     release[("Production release<br/>split and Taggers")] -.-> collect
+    release -.-> train
     release -.-> compare
     compare -.-> comparison[("pipeline-comparison-vX.Y.Z")]
     docs -.-> documentation[("pipeline-docs-vX.Y.Z")]
 ```
 
 *Look at the dashed arrows: nothing is committed, so the grown data travels as an artifact, and
-the Production release is read twice, for the Previous split and for the comparison.*
+the Production release is read three times: by collect to extend its split, by the train block to
+check that extension, and by compare for its Taggers.*
 
 1. **collect** checks the inputs and both caps (`so-tagger collect --check-only`), computes the
    version with `so-tagger next-version` (a MINOR bump of the Production release: `v1.2.0` gives
@@ -905,7 +907,8 @@ The run is green only when both gates and the comparison pass. Its artifacts are
 
 The commit recorded in a dry run's metrics files is the one the run was launched on: it holds the
 code, not the grown data. The pipeline holds the `ct` concurrency group, so a pipeline run and a
-CT run never overlap: the later one waits.
+CT run never overlap: the later one waits. GitHub keeps a single run waiting per group: launching a
+third one cancels the one that was waiting, never the one in progress.
 
 ### Reading a failed run
 
