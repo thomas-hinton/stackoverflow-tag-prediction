@@ -613,8 +613,8 @@ def outcome(
     """Say whether a pipeline run passed, was rejected or stopped on an error, and why.
 
     Prints the outcome alone on the first line (`passed`, `rejected` or `error`), then one line
-    per cause. Exits with code 0 when passed, 3 when rejected and 2 on an error. Any other code
-    is a crash of the command itself, to be treated as an error.
+    per cause. Exits with code 0 when passed, 3 when rejected and 4 on an error. Any other code
+    is a crash (1) or a bad call (2) of the command itself, to be treated as an error.
 
     Rejected: a quality gate, the comparison or CI failed, even when other evidence is missing.
     Error: none failed, but a verdict is missing or unreadable, which says nothing about the

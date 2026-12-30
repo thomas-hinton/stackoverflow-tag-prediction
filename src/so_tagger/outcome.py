@@ -30,8 +30,8 @@ class OutcomeName(StrEnum):
 
     @property
     def exit_code(self) -> int:
-        """Never 1 for a rejection: that is how a crash of the command itself exits."""
-        return {OutcomeName.PASSED: 0, OutcomeName.ERROR: 2, OutcomeName.REJECTED: 3}[self]
+        """Neither 1 nor 2: a crash of the command itself exits with 1, a bad call with 2."""
+        return {OutcomeName.PASSED: 0, OutcomeName.REJECTED: 3, OutcomeName.ERROR: 4}[self]
 
 
 class CiConclusion(StrEnum):

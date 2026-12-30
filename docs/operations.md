@@ -964,7 +964,7 @@ at the top of the pipeline's summary does:
 | --- | --- | --- | --- |
 | `passed` | Both quality gates and the comparison passed. | The Candidate is good to publish. A dry run stops there. | 0 |
 | `rejected` | A quality gate, the comparison or CI failed. Every cause is listed. | Read the causes, then decide what to do with the data, the Tagger or the floor. Relaunch as is only when the Transformer tagger alone misses by about its run-to-run noise, up to 0.022 ([ADR 0006](adr/0006-continuous-collection-and-candidate-comparison.md)). If CI is the only cause, the Candidate itself may be good: the cause says whether the gates and the comparison passed. | 3 |
-| `error` | Nothing failed on its merits, but a verdict is missing or unreadable: a job crashed, timed out or was cancelled, or an artifact was lost. It says nothing about the Candidate. | Open the log of the job the cause points to, then launch the pipeline again. | 2 |
+| `error` | Nothing failed on its merits, but a verdict is missing or unreadable: a job crashed, timed out or was cancelled, or an artifact was lost. It says nothing about the Candidate. | Open the log of the job the cause points to, then launch the pipeline again. | 4 |
 
 A rejection that is established wins over missing evidence: a Tagger that failed its gate is
 rejected even when the comparison crashed. The missing evidence is then listed after the causes.
@@ -989,7 +989,8 @@ The first line is the outcome, for scripts; the causes follow, one per line. `--
 writes both as Markdown. `--ci` adds the conclusion of a pull request's `ci` check (`success`,
 `failure`, `cancelled`, `timed-out` or `missing`); without it, CI is not part of the verdict, as in
 a dry run. A script must treat any exit code other than 0 and 3 as an error: a crash of the command
-itself exits with code 1, never with the code of a rejection.
+itself exits with code 1 and a bad call, such as an unknown `--ci` conclusion, with code 2, never
+with the code of an outcome.
 
 ### Reading a failed run
 

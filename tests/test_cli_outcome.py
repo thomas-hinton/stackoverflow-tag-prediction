@@ -15,7 +15,8 @@ from so_tagger.cli import app
 
 runner = CliRunner()
 
-PASSED, ERROR, REJECTED = 0, 2, 3
+PASSED, REJECTED, ERROR = 0, 3, 4
+BAD_CALL = 2  # how Typer exits on a usage error, before the command runs
 
 
 def comparison_report(**candidate_micro_f1: float) -> dict[str, Any]:
@@ -193,11 +194,12 @@ def test_a_malformed_comparison_file_is_an_error(tmp_path: Path, content: str) -
     assert "Comparison: " in assert_outcome(outcome(path), "error", ERROR)
 
 
-def test_an_unknown_ci_conclusion_is_never_taken_for_a_rejection(tmp_path: Path) -> None:
+def test_an_unknown_ci_conclusion_is_a_bad_call_not_an_outcome(tmp_path: Path) -> None:
     result = outcome(write_comparison(tmp_path, comparison_report()), "--ci", "skipped")
 
-    assert result.exit_code == ERROR
-    assert "rejected" not in result.output
+    assert result.exit_code == BAD_CALL
+    assert result.exit_code not in (PASSED, REJECTED, ERROR)
+    assert not result.output.startswith(("passed", "rejected", "error"))
 
 
 def test_the_outcome_and_its_causes_are_also_written_as_markdown(tmp_path: Path) -> None:
