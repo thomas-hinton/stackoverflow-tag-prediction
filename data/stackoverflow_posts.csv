@@ -9998,3 +9998,316 @@ post_id,tag_name,tag_id,tag_position,title
 2008038,.net,1,0,Catch a C Runtime Library fatal error in (mixed) .NET code?
 2008043,java,17,0,Xstream: removing class attribute
 2008043,attributes,1467,1,Xstream: removing class attribute
+1987524,javascript,3,0,Turn a number into star rating display using jQuery and CSS
+1987524,jquery,820,1,Turn a number into star rating display using jQuery and CSS
+1987524,css,4,2,Turn a number into star rating display using jQuery and CSS
+1987524,rating,,3,Turn a number into star rating display using jQuery and CSS
+1987517,sql-server,72,0,How to expand active file tab names in SQL Management Studio?
+1987517,sql-server-2008,30408,1,How to expand active file tab names in SQL Management Studio?
+1987517,ssms,,2,How to expand active file tab names in SQL Management Studio?
+1987516,asp.net,96,0,Assigning variable to Repeater value
+1987516,javascript,3,1,Assigning variable to Repeater value
+1987516,database,30,2,Assigning variable to Repeater value
+1987508,php,5,0,Is there something magical about this? The file always turns to ANSI
+1987508,encoding,1124,1,Is there something magical about this? The file always turns to ANSI
+1987508,utf-8,8944,2,Is there something magical about this? The file always turns to ANSI
+1987507,c#,9,0,How to deploy after a build with TeamCity?
+1987507,asp.net,96,1,How to deploy after a build with TeamCity?
+1987507,deployment,190,2,How to deploy after a build with TeamCity?
+1987507,teamcity,,3,How to deploy after a build with TeamCity?
+1987506,cocoa,994,0,NSDate between two given NSDates
+1987506,nsdate,,1,NSDate between two given NSDates
+1987496,python,16,0,How to get Permissions to inherit from User's Groups?
+1987496,django,243,1,How to get Permissions to inherit from User's Groups?
+1987496,django-authentication,,2,How to get Permissions to inherit from User's Groups?
+1987496,django-permissions,,3,How to get Permissions to inherit from User's Groups?
+1987493,javascript,3,0,Read doctype with JavaScript
+1987493,doctype,,1,Read doctype with JavaScript
+1987485,c#,9,0,Conditionally assign C# var: As elegant as it gets?
+1987485,type-inference,,1,Conditionally assign C# var: As elegant as it gets?
+1987477,f#,1198,0,How to call C# method taking a parameter of type Expression<T> from F#?
+1987477,translation,,1,How to call C# method taking a parameter of type Expression<T> from F#?
+1987474,excel,522,0,excel data same row
+1987471,nhibernate,352,0,NHibernate - Exclude a property from a projection list (select clause)?
+1987471,hibernate,2620,1,NHibernate - Exclude a property from a projection list (select clause)?
+1987471,hql,,2,NHibernate - Exclude a property from a projection list (select clause)?
+1987471,criteria,,3,NHibernate - Exclude a property from a projection list (select clause)?
+1987470,xslt,272,0,XPath to get Unique Element Names
+1987470,xpath,1227,1,XPath to get Unique Element Names
+1987468,python,16,0,Determining if root logger is set to DEBUG level in Python?
+1987468,logging,942,1,Determining if root logger is set to DEBUG level in Python?
+1987468,decorator,,2,Determining if root logger is set to DEBUG level in Python?
+1987468,python-logging,,3,Determining if root logger is set to DEBUG level in Python?
+1987452,sql-server,72,0,How can a sum of a column in sql server where values are 2 decimal places result in 0000000000087?
+1987452,floating-point,305,1,How can a sum of a column in sql server where values are 2 decimal places result in 0000000000087?
+1987440,c#,9,0,"submitting posts on pastie, or pastebin in C#"
+1987440,http,5210,1,"submitting posts on pastie, or pastebin in C#"
+1987440,post,904,2,"submitting posts on pastie, or pastebin in C#"
+1987440,pastie,,3,"submitting posts on pastie, or pastebin in C#"
+1987439,javascript,3,0,Space bar not working in form fields
+1987439,jquery,820,1,Space bar not working in form fields
+1987439,html,2,2,Space bar not working in form fields
+1987439,forms,49,3,Space bar not working in form fields
+1987436,html,2,0,HTML Form Building / Django request.POST help
+1987436,django,243,1,HTML Form Building / Django request.POST help
+1987436,forms,49,2,HTML Form Building / Django request.POST help
+1987436,django-forms,15108,3,HTML Form Building / Django request.POST help
+1987435,richtextbox,,0,contentEditable cursor position/style in FireFox
+1987435,contenteditable,,1,contentEditable cursor position/style in FireFox
+1987435,richtext,,2,contentEditable cursor position/style in FireFox
+1987435,richedit,,3,contentEditable cursor position/style in FireFox
+1987435,richtextediting,,4,contentEditable cursor position/style in FireFox
+1987418,c#,9,0,ASP.NET Is there a better way to find controls that are within other controls?
+1987418,asp.net,96,1,ASP.NET Is there a better way to find controls that are within other controls?
+1987418,ascx,,2,ASP.NET Is there a better way to find controls that are within other controls?
+1987418,findcontrol,,3,ASP.NET Is there a better way to find controls that are within other controls?
+1987417,c#,9,0,How to groupBy in linq to sql?
+1987417,linq,28,1,How to groupBy in linq to sql?
+1987417,linq-to-sql,33126,2,How to groupBy in linq to sql?
+1987413,c++,10,0,Inclusion of unused symbols in object files by compiler in C vs C++
+1987413,c,8,1,Inclusion of unused symbols in object files by compiler in C vs C++
+1987413,compilation,4545,2,Inclusion of unused symbols in object files by compiler in C vs C++
+1987402,php,5,0,Check what server the application is running on?
+1987402,linux,58,1,Check what server the application is running on?
+1987402,windows,64,2,Check what server the application is running on?
+1987402,unix,34,3,Check what server the application is running on?
+1987391,eclipse,53,0,What are the default Eclipse update sites?
+1987391,eclipse-plugin,3885,1,What are the default Eclipse update sites?
+1987386,ruby,12,0,Foreign key name in DataMapper associations
+1987386,datamapper,,1,Foreign key name in DataMapper associations
+1987379,c#,9,0,Break out of a while loop that contains a switch statement
+1987379,while-loop,17310,1,Break out of a while loop that contains a switch statement
+1987379,break,,2,Break out of a while loop that contains a switch statement
+1987375,mysql,21,0,MySQL delete statement optimization
+1987375,optimization,543,1,MySQL delete statement optimization
+1987375,indexing,317,2,MySQL delete statement optimization
+1987375,sql-delete,,3,MySQL delete statement optimization
+1987372,android,1386,0,IIS 7.5 FTP 550 Error for No Reason
+1987372,iis-7,1301,1,IIS 7.5 FTP 550 Error for No Reason
+1987372,ftp,261,2,IIS 7.5 FTP 550 Error for No Reason
+1987367,data-structures,59767,0,Semantic (or symbolic) Representation of Music
+1987367,file-format,,1,Semantic (or symbolic) Representation of Music
+1987355,unit-testing,1931,0,How to eliminate stack trace when running Specs through SBT?
+1987355,scala,3143,1,How to eliminate stack trace when running Specs through SBT?
+1987355,specs,,2,How to eliminate stack trace when running Specs through SBT?
+1987355,sbt,,3,How to eliminate stack trace when running Specs through SBT?
+1987354,ruby-on-rails,4984,0,How to set locale default_url_options for functional tests (Rails)
+1987354,testing,186,1,How to set locale default_url_options for functional tests (Rails)
+1987354,internationalization,12193,2,How to set locale default_url_options for functional tests (Rails)
+1987352,flash,299,0,ordering of EnterFrame events
+1987352,actionscript-3,14012,1,ordering of EnterFrame events
+1987352,events,829,2,ordering of EnterFrame events
+1987349,django,243,0,django delete problem - deleting more than one object with a OneToOneField relationship - got MultipleObjectsReturned error
+1987349,django-models,10742,1,django delete problem - deleting more than one object with a OneToOneField relationship - got MultipleObjectsReturned error
+1987347,c#,9,0,DataGridView: Keep selections after datasource is changed?
+1987347,datagridview,4103,1,DataGridView: Keep selections after datasource is changed?
+1987347,datasource,,2,DataGridView: Keep selections after datasource is changed?
+1987347,selection,,3,DataGridView: Keep selections after datasource is changed?
+1987345,.net,1,0,Recommended method for loading a URL via a scheduled task on Windows
+1987345,windows,64,1,Recommended method for loading a URL via a scheduled task on Windows
+1987345,internet-explorer,1189,2,Recommended method for loading a URL via a scheduled task on Windows
+1987345,scheduling,,3,Recommended method for loading a URL via a scheduled task on Windows
+1987345,scheduled-tasks,,4,Recommended method for loading a URL via a scheduled task on Windows
+1987341,php,5,0,preg_split commas not inside parenthesis
+1987341,regex,18,1,preg_split commas not inside parenthesis
+1987341,csv,73,2,preg_split commas not inside parenthesis
+1987341,preg-split,,3,preg_split commas not inside parenthesis
+1987333,excel,522,0,Excel VBA: Secure way to get user's database login/password for connection string?
+1987333,passwords,220,1,Excel VBA: Secure way to get user's database login/password for connection string?
+1987333,vba,1449,2,Excel VBA: Secure way to get user's database login/password for connection string?
+1987326,php,5,0,Sharing var from one function to the other function in PHP Class
+1987326,class,5187,1,Sharing var from one function to the other function in PHP Class
+1987326,variables,276,2,Sharing var from one function to the other function in PHP Class
+1987317,iphone,154,0,Hiding TabBar within a UINavigation Screen Causes 20 Pixel Shift of the Screen in iPhone SDK 3.1
+1987317,objective-c,7003,1,Hiding TabBar within a UINavigation Screen Causes 20 Pixel Shift of the Screen in iPhone SDK 3.1
+1987317,uinavigationbar,,2,Hiding TabBar within a UINavigation Screen Causes 20 Pixel Shift of the Screen in iPhone SDK 3.1
+1987317,uitabbar,,3,Hiding TabBar within a UINavigation Screen Causes 20 Pixel Shift of the Screen in iPhone SDK 3.1
+1987305,javascript,3,0,Attaching jsondata to the call of loading a jsonstore in Extjs via POST request
+1987305,json,1508,1,Attaching jsondata to the call of loading a jsonstore in Extjs via POST request
+1987305,extjs,4025,2,Attaching jsondata to the call of loading a jsonstore in Extjs via POST request
+1987305,httpwebrequest,,3,Attaching jsondata to the call of loading a jsonstore in Extjs via POST request
+1987303,unix,34,0,How to swap filenames in Unix?
+1987303,filenames,,1,How to swap filenames in Unix?
+1987303,swap,,2,How to swap filenames in Unix?
+1987302,automation,1362,0,(Tcl/Expect) clear screen after exit
+1987302,exec,,1,(Tcl/Expect) clear screen after exit
+1987302,tcl,,2,(Tcl/Expect) clear screen after exit
+1987302,interactive,,3,(Tcl/Expect) clear screen after exit
+1987302,expect,,4,(Tcl/Expect) clear screen after exit
+1987297,tfs,733,0,tfs copy folders from one team project to another
+1987297,copy,4330,1,tfs copy folders from one team project to another
+1987286,c++,10,0,Get type of variable
+1987286,types,1926,1,Get type of variable
+1987286,typeof,,2,Get type of variable
+1987286,typeid,,3,Get type of variable
+1987284,c#,9,0,Native C++ and C# interop
+1987284,.net,1,1,Native C++ and C# interop
+1987284,c++,10,2,Native C++ and C# interop
+1987284,interop,,3,Native C++ and C# interop
+1987280,vb.net,41,0,An array of array of bytes in VB.NET
+1987280,arrays,114,1,An array of array of bytes in VB.NET
+1987278,c#,9,0,Am I using ThreadPool.QueueUserWorkItem properly?
+1987278,asp.net-mvc,470,1,Am I using ThreadPool.QueueUserWorkItem properly?
+1987278,multithreading,1381,2,Am I using ThreadPool.QueueUserWorkItem properly?
+1987278,queueuserworkitem,,3,Am I using ThreadPool.QueueUserWorkItem properly?
+1987261,c#,9,0,C# - Good way to expose Nullable<T> to COM
+1987261,.net,1,1,C# - Good way to expose Nullable<T> to COM
+1987261,com,162,2,C# - Good way to expose Nullable<T> to COM
+1987261,nullable,,3,C# - Good way to expose Nullable<T> to COM
+1987253,jquery,820,0,"JQuery focus() on jQuery-applied anchors works in Chrome and IE, not Firefox"
+1987253,dynamic,6828,1,"JQuery focus() on jQuery-applied anchors works in Chrome and IE, not Firefox"
+1987253,hash,581,2,"JQuery focus() on jQuery-applied anchors works in Chrome and IE, not Firefox"
+1987253,focus,,3,"JQuery focus() on jQuery-applied anchors works in Chrome and IE, not Firefox"
+1987251,c#,9,0,Manually destroy C# objects
+1987251,destructor,,1,Manually destroy C# objects
+1987251,idisposable,,2,Manually destroy C# objects
+1987251,using,,3,Manually destroy C# objects
+1987246,.net,1,0,How does the BackgroundWorker class fire its events on the UI thread?
+1987246,events,829,1,How does the BackgroundWorker class fire its events on the UI thread?
+1987246,asynchronous,2443,2,How does the BackgroundWorker class fire its events on the UI thread?
+1987246,backgroundworker,,3,How does the BackgroundWorker class fire its events on the UI thread?
+1987245,c#,9,0,Byte[] to String to Byte[] -- How to do so?
+1987245,string,139,1,Byte[] to String to Byte[] -- How to do so?
+1987245,byte,,2,Byte[] to String to Byte[] -- How to do so?
+1987245,unicode-string,,3,Byte[] to String to Byte[] -- How to do so?
+1987232,c#,9,0,Unauthorized Access Exception in Windows 7
+1987232,windows-7,34595,1,Unauthorized Access Exception in Windows 7
+1987232,x86-64,,2,Unauthorized Access Exception in Windows 7
+1987231,objective-c,7003,0,Objective-C Alert .. not working?
+1987231,cocoa-touch,1435,1,Objective-C Alert .. not working?
+1987231,function,5569,2,Objective-C Alert .. not working?
+1987231,alert,,3,Objective-C Alert .. not working?
+1987230,opengl,129,0,Rendering OpenGL FBO Texture to GLXPixmap
+1987230,x11,,1,Rendering OpenGL FBO Texture to GLXPixmap
+1987230,render-to-texture,,2,Rendering OpenGL FBO Texture to GLXPixmap
+1987230,glx,,3,Rendering OpenGL FBO Texture to GLXPixmap
+1987210,haskell,1925,0,trying to install cabal package sdl-mpeg can't find include file smpeg.h
+1987210,sdl,,1,trying to install cabal package sdl-mpeg can't find include file smpeg.h
+1987210,mpeg,,2,trying to install cabal package sdl-mpeg can't find include file smpeg.h
+1987202,java,17,0,java byte data type
+1987202,byte,,1,java byte data type
+1987200,ruby-on-rails,4984,0,Adding credit card errors to `errors` when using activemerchant
+1987200,activemerchant,,1,Adding credit card errors to `errors` when using activemerchant
+1987193,c#,9,0,DataGridView: How to select an entire Column and deselect everything else?
+1987193,winforms,36252,1,DataGridView: How to select an entire Column and deselect everything else?
+1987193,datagridview,4103,2,DataGridView: How to select an entire Column and deselect everything else?
+1987190,sql-server,72,0,Scripting SQL Server permissions
+1987183,algorithm,248,0,Randomized algorithm for finding hamiltonian path in a directed graph
+1987183,language-agnostic,33,1,Randomized algorithm for finding hamiltonian path in a directed graph
+1987183,random,197,2,Randomized algorithm for finding hamiltonian path in a directed graph
+1987183,graph,5382,3,Randomized algorithm for finding hamiltonian path in a directed graph
+1987170,c#,9,0,vs2008 c#: add events to eventlist control for facebook winform application
+1987170,facebook,2218,1,vs2008 c#: add events to eventlist control for facebook winform application
+1987169,database,30,0,simple database engine for data manipulation
+1987167,javascript,3,0,Arrow keys keyboard navigation with Jquery
+1987167,jquery,820,1,Arrow keys keyboard navigation with Jquery
+1987165,iphone,154,0,How to clear a dictionary?
+1987165,objective-c,7003,1,How to clear a dictionary?
+1987165,cocoa-touch,1435,2,How to clear a dictionary?
+1987165,nsmutabledictionary,,3,How to clear a dictionary?
+1987163,java,17,0,"Binary search, from java to Actionscript"
+1987163,flash,299,1,"Binary search, from java to Actionscript"
+1987163,actionscript-3,14012,2,"Binary search, from java to Actionscript"
+1987163,binary,368,3,"Binary search, from java to Actionscript"
+1987162,shell,390,0,pass arguments between shell scripts but retain quotes
+1987162,argument-passing,,1,pass arguments between shell scripts but retain quotes
+1987155,.net,1,0,WCF assembly causing circular dependencies
+1987155,wcf,752,1,WCF assembly causing circular dependencies
+1987155,silverlight,376,2,WCF assembly causing circular dependencies
+1987152,sql-server-2005,4527,0,SQL Snapshot Isolation limits
+1987152,sql-server-2008,30408,1,SQL Snapshot Isolation limits
+1987149,algorithm,248,0,how to Simulate semaphores with message passing...?
+1987147,wcf,752,0,Receiving NotFound CommunicationException in Silverlight 3 WCF client
+1987147,silverlight,376,1,Receiving NotFound CommunicationException in Silverlight 3 WCF client
+1987147,silverlight-3.0,,2,Receiving NotFound CommunicationException in Silverlight 3 WCF client
+1987147,.net-4.0,9650,3,Receiving NotFound CommunicationException in Silverlight 3 WCF client
+1987147,pollingduplexhttpbinding,,4,Receiving NotFound CommunicationException in Silverlight 3 WCF client
+1987136,c#,9,0,Should overloaded methods with value types be consolidated into a generic method?
+1987136,generics,148,1,Should overloaded methods with value types be consolidated into a generic method?
+1987136,oop,137,2,Should overloaded methods with value types be consolidated into a generic method?
+1987135,ldap,4645,0,How can I make password optional when using authlogic and LDAP authentication?
+1987135,authlogic,,1,How can I make password optional when using authlogic and LDAP authentication?
+1987125,asp.net,96,0,How to refresh a web page automatically every specified period of time
+1987125,html,2,1,How to refresh a web page automatically every specified period of time
+1987125,dom,1644,2,How to refresh a web page automatically every specified period of time
+1987119,python,16,0,fast folder size calculation in Python on Windows
+1987119,windows,64,1,fast folder size calculation in Python on Windows
+1987119,size,,2,fast folder size calculation in Python on Windows
+1987119,directory,218,3,fast folder size calculation in Python on Windows
+1987106,vb.net,41,0,VB.NET and bytes
+1987106,byte,,1,VB.NET and bytes
+1987105,linux,58,0,Redirect standard input dynamically in a bash script
+1987105,bash,387,1,Redirect standard input dynamically in a bash script
+1987105,shell,390,2,Redirect standard input dynamically in a bash script
+1987105,io-redirection,,3,Redirect standard input dynamically in a bash script
+1987101,php,5,0,Adjacency List Model with two tables
+1987101,zend-framework,2857,1,Adjacency List Model with two tables
+1987101,tree,572,2,Adjacency List Model with two tables
+1987101,hierarchical-data,,3,Adjacency List Model with two tables
+1987101,adjacency-list-model,,4,Adjacency List Model with two tables
+1987096,asp.net,96,0,Why doesn't my jQuery UI datepicker work for postbacks when it works fine on initial page loads?
+1987096,jquery,820,1,Why doesn't my jQuery UI datepicker work for postbacks when it works fine on initial page loads?
+1987096,user-controls,1169,2,Why doesn't my jQuery UI datepicker work for postbacks when it works fine on initial page loads?
+1987096,master-pages,,3,Why doesn't my jQuery UI datepicker work for postbacks when it works fine on initial page loads?
+1987096,jquery-ui-datepicker,,4,Why doesn't my jQuery UI datepicker work for postbacks when it works fine on initial page loads?
+1987090,ssrs-2008,,0,SSRS 2008 export to MS Word issue
+1987090,reportingservices-2005,,1,SSRS 2008 export to MS Word issue
+1987090,reporting-services,34777,2,SSRS 2008 export to MS Word issue
+1987079,c#,9,0,How can I determine the amount of time a set of operations in C# require to execute?
+1987079,benchmarking,,1,How can I determine the amount of time a set of operations in C# require to execute?
+1987065,html,2,0,What are best practices to order elements in <head>?
+1987065,css,4,1,What are best practices to order elements in <head>?
+1987065,xhtml,644,2,What are best practices to order elements in <head>?
+1987065,w3c,,3,What are best practices to order elements in <head>?
+1987063,sql,22,0,how to delete one of the two duplicate records in db2 database
+1987063,db2,231,1,how to delete one of the two duplicate records in db2 database
+1987062,ruby,12,0,Help with lambdas in Ruby
+1987062,lambda,859,1,Help with lambdas in Ruby
+1987061,java,17,0,How to work with Weblogic in Eclipse?
+1987061,jakarta-ee,,1,How to work with Weblogic in Eclipse?
+1987061,weblogic,,2,How to work with Weblogic in Eclipse?
+1987060,c#,9,0,How do I get access to an image of the desktop buffer in .NET?
+1987060,.net,1,1,How do I get access to an image of the desktop buffer in .NET?
+1987060,image,4985,2,How do I get access to an image of the desktop buffer in .NET?
+1987060,forms,49,3,How do I get access to an image of the desktop buffer in .NET?
+1987060,graphics,506,4,How do I get access to an image of the desktop buffer in .NET?
+1987054,c#,9,0,What's a good pixelation algorithm in C# .NET?
+1987054,.net,1,1,What's a good pixelation algorithm in C# .NET?
+1987054,image-processing,6941,2,What's a good pixelation algorithm in C# .NET?
+1987038,iphone,154,0,Creating a scrolling counter
+1987038,cocoa-touch,1435,1,Creating a scrolling counter
+1987038,core-animation,,2,Creating a scrolling counter
+1987034,java,17,0,How to wait for object creation in EDT without blocking EDT?
+1987034,swing,1082,1,How to wait for object creation in EDT without blocking EDT?
+1987034,concurrency,511,2,How to wait for object creation in EDT without blocking EDT?
+1987034,swingworker,,3,How to wait for object creation in EDT without blocking EDT?
+1987034,edt,,4,How to wait for object creation in EDT without blocking EDT?
+1987032,visual-studio-2008,32472,0,"In VB 2008, why does manipulation of shorts take longer than integers?"
+1987032,optimization,543,1,"In VB 2008, why does manipulation of shorts take longer than integers?"
+1987032,unsigned,,2,"In VB 2008, why does manipulation of shorts take longer than integers?"
+1987032,short,,3,"In VB 2008, why does manipulation of shorts take longer than integers?"
+1987020,javascript,3,0,Preventing conflict between jquery prototype/plugin methods
+1987020,jquery,820,1,Preventing conflict between jquery prototype/plugin methods
+1987020,jquery-plugins,10233,2,Preventing conflict between jquery prototype/plugin methods
+1987020,conflicting-libraries,,3,Preventing conflict between jquery prototype/plugin methods
+1987018,svn,63,0,How do I allow access to SVN via WebDAV based on branches?
+1987018,webdav,,1,How do I allow access to SVN via WebDAV based on branches?
+1987016,git,119,0,Gitiginore all files except those with .rst extensions?
+1987016,gitignore,,1,Gitiginore all files except those with .rst extensions?
+1987013,asp.net,96,0,How to setup web.config for build to multi-environments without code changes?
+1987013,architecture,48,1,How to setup web.config for build to multi-environments without code changes?
+1986998,java,17,0,ResultSet to Pagination
+1986998,jsp,1602,1,ResultSet to Pagination
+1986998,jdbc,5617,2,ResultSet to Pagination
+1986998,pagination,1378,3,ResultSet to Pagination
+1986989,c#,9,0,How does C# 3.0 jagged array performance optimization vs. rectangular arrays work?
+1986989,arrays,114,1,How does C# 3.0 jagged array performance optimization vs. rectangular arrays work?
+1986989,optimization,543,2,How does C# 3.0 jagged array performance optimization vs. rectangular arrays work?
+1986989,jagged-arrays,,3,How does C# 3.0 jagged array performance optimization vs. rectangular arrays work?
+1986980,c#,9,0,How can I modify this linq query to return some empty fields instead of just omitting the data that doesn't fit the join?
+1986980,linq-to-sql,33126,1,How can I modify this linq query to return some empty fields instead of just omitting the data that doesn't fit the join?
+1986979,php,5,0,PHP's ability to handle recursion
+1986979,recursion,578,1,PHP's ability to handle recursion
+1986978,python,16,0,Create a text file in python using values from a sqlite database
+1986978,sqlite,121,1,Create a text file in python using values from a sqlite database
+1986972,stylesheet,,0,How to achieve web site customization like iGoogle?
