@@ -8,9 +8,10 @@ Release named below, trained by the CT workflow on GitHub-hosted runners; the pr
 the Release it was checked against.
 
 <!-- report-source:start analysis-checked-against=v1.3.0 -->
-**Figures from Release [v1.3.0](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases/tag/v1.3.0)**, commit `c4bf8d1`. Its Taggers were trained and evaluated on 4,100 Questions with a Supported tag (2,870 train, 615 validation, 615 test) and 86 Supported tags. The tables and charts of section 6 come from that Release.
+**Figures from Release [v1.5.0](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases/tag/v1.5.0)**, commit `b05321d`. Its Taggers were trained and evaluated on 4,193 Questions with a Supported tag (2,935 train, 629 validation, 629 test), out of 4,709 Questions in the dataset, and 87 Supported tags. The tables and charts of section 6 come from that Release.
 
-The hand-written analysis was last checked against this Release.
+> [!NOTE]
+> The hand-written analysis was last checked against Release v1.3.0, not v1.5.0: the figures it quotes may differ from the tables and charts.
 <!-- report-source:end -->
 
 **Contents**
@@ -205,25 +206,25 @@ The metrics tables below are generated from the two metrics files of the Release
 `so-tagger docs`; see [Regenerating this report](#regenerating-this-report).
 
 <!-- report-tables:start -->
-Generated from the metrics files of Release v1.3.0: test split (615 Questions, 86 Supported tags), commit c4bf8d1.
+Generated from the metrics files of Release v1.5.0: test split (629 Questions, 87 Supported tags), commit b05321d.
 
 ### Headline metrics
 
 | Metric | Linear tagger | Transformer tagger |
 | --- | --- | --- |
-| micro-F1 | 0.509 | 0.490 |
-| micro-precision | 0.527 | 0.535 |
-| micro-recall | 0.491 | 0.452 |
-| macro-F1 | 0.463 | 0.342 |
-| P@1 | 0.611 | 0.590 |
-| P@3 | 0.306 | 0.320 |
-| P@5 | 0.211 | 0.216 |
-| R@1 | 0.453 | 0.441 |
-| R@3 | 0.619 | 0.644 |
-| R@5 | 0.694 | 0.710 |
+| micro-F1 | 0.508 | 0.503 |
+| micro-precision | 0.526 | 0.547 |
+| micro-recall | 0.490 | 0.466 |
+| macro-F1 | 0.464 | 0.369 |
+| P@1 | 0.610 | 0.599 |
+| P@3 | 0.309 | 0.316 |
+| P@5 | 0.215 | 0.214 |
+| R@1 | 0.457 | 0.454 |
+| R@3 | 0.624 | 0.644 |
+| R@5 | 0.708 | 0.709 |
 | Suggestions per Question | 1.47 | 1.34 |
-| Score cut-off | 0.45 | 0.27 |
-| Training time | 8 s | 22 min 56 s |
+| Score cut-off | 0.45 | 0.24 |
+| Training time | 7 s | 29 min 11 s |
 
 ### Best and worst Supported tags by F1
 
@@ -233,44 +234,44 @@ Generated from the metrics files of Release v1.3.0: test split (615 Questions, 8
 | --- | --- | --- | --- | --- | --- |
 | 1 | `regex` | 1.000 | 1.000 | 1.000 | 9 |
 | 2 | `oracle` | 1.000 | 1.000 | 1.000 | 3 |
-| 3 | `apache-flex` | 0.933 | 1.000 | 0.875 | 8 |
-| 4 | `eclipse` | 0.909 | 1.000 | 0.833 | 6 |
-| 5 | `django` | 0.857 | 0.900 | 0.818 | 11 |
-| 6 | `apache` | 0.857 | 1.000 | 0.750 | 4 |
-| 7 | `git` | 0.857 | 1.000 | 0.750 | 4 |
-| 8 | `facebook` | 0.857 | 0.750 | 1.000 | 3 |
-| 9 | `ruby` | 0.824 | 1.000 | 0.700 | 10 |
+| 3 | `wcf` | 1.000 | 1.000 | 1.000 | 3 |
+| 4 | `apache-flex` | 0.933 | 1.000 | 0.875 | 8 |
+| 5 | `eclipse` | 0.923 | 1.000 | 0.857 | 7 |
+| 6 | `django` | 0.857 | 0.900 | 0.818 | 11 |
+| 7 | `apache` | 0.857 | 1.000 | 0.750 | 4 |
+| 8 | `git` | 0.857 | 1.000 | 0.750 | 4 |
+| 9 | `facebook` | 0.857 | 0.750 | 1.000 | 3 |
 | 10 | `perl` | 0.800 | 0.800 | 0.800 | 5 |
 
 #### Linear tagger: worst 10 Supported tags by F1
 
 | Rank | Tag | F1 | Precision | Recall | Support |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `security` | 0.000 | 0.000 | 0.000 | 5 |
-| 2 | `winapi` | 0.000 | 0.000 | 0.000 | 5 |
-| 3 | `cocoa-touch` | 0.000 | 0.000 | 0.000 | 4 |
-| 4 | `datetime` | 0.000 | 0.000 | 0.000 | 4 |
-| 5 | `math` | 0.000 | 0.000 | 0.000 | 4 |
-| 6 | `silverlight` | 0.000 | 0.000 | 0.000 | 4 |
-| 7 | `user-interface` | 0.000 | 0.000 | 0.000 | 4 |
-| 8 | `visual-c++` | 0.000 | 0.000 | 0.000 | 4 |
-| 9 | `file` | 0.000 | 0.000 | 0.000 | 3 |
-| 10 | `internet-explorer` | 0.000 | 0.000 | 0.000 | 3 |
+| 1 | `cocoa-touch` | 0.000 | 0.000 | 0.000 | 5 |
+| 2 | `security` | 0.000 | 0.000 | 0.000 | 5 |
+| 3 | `silverlight` | 0.000 | 0.000 | 0.000 | 5 |
+| 4 | `winapi` | 0.000 | 0.000 | 0.000 | 5 |
+| 5 | `datetime` | 0.000 | 0.000 | 0.000 | 4 |
+| 6 | `math` | 0.000 | 0.000 | 0.000 | 4 |
+| 7 | `swing` | 0.000 | 0.000 | 0.000 | 4 |
+| 8 | `user-interface` | 0.000 | 0.000 | 0.000 | 4 |
+| 9 | `visual-c++` | 0.000 | 0.000 | 0.000 | 4 |
+| 10 | `file` | 0.000 | 0.000 | 0.000 | 3 |
 
 #### Transformer tagger: best 10 Supported tags by F1
 
 | Rank | Tag | F1 | Precision | Recall | Support |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `nhibernate` | 1.000 | 1.000 | 1.000 | 4 |
-| 2 | `apache-flex` | 0.933 | 1.000 | 0.875 | 8 |
-| 3 | `eclipse` | 0.909 | 1.000 | 0.833 | 6 |
-| 4 | `django` | 0.900 | 1.000 | 0.818 | 11 |
-| 5 | `perl` | 0.889 | 1.000 | 0.800 | 5 |
-| 6 | `facebook` | 0.857 | 0.750 | 1.000 | 3 |
-| 7 | `oracle` | 0.800 | 1.000 | 0.667 | 3 |
-| 8 | `ruby` | 0.762 | 0.727 | 0.800 | 10 |
-| 9 | `svn` | 0.750 | 0.750 | 0.750 | 4 |
-| 10 | `linq` | 0.727 | 0.800 | 0.667 | 6 |
+| 2 | `oracle` | 1.000 | 1.000 | 1.000 | 3 |
+| 3 | `wcf` | 1.000 | 1.000 | 1.000 | 3 |
+| 4 | `perl` | 0.889 | 1.000 | 0.800 | 5 |
+| 5 | `apache-flex` | 0.875 | 0.875 | 0.875 | 8 |
+| 6 | `eclipse` | 0.857 | 0.857 | 0.857 | 7 |
+| 7 | `facebook` | 0.857 | 0.750 | 1.000 | 3 |
+| 8 | `django` | 0.842 | 1.000 | 0.727 | 11 |
+| 9 | `regex` | 0.800 | 1.000 | 0.667 | 9 |
+| 10 | `excel` | 0.800 | 1.000 | 0.667 | 3 |
 
 #### Transformer tagger: worst 10 Supported tags by F1
 
@@ -281,10 +282,10 @@ Generated from the metrics files of Release v1.3.0: test split (615 Questions, 8
 | 3 | `image` | 0.000 | 0.000 | 0.000 | 6 |
 | 4 | `oop` | 0.000 | 0.000 | 0.000 | 6 |
 | 5 | `performance` | 0.000 | 0.000 | 0.000 | 6 |
-| 6 | `delphi` | 0.000 | 0.000 | 0.000 | 5 |
+| 6 | `cocoa-touch` | 0.000 | 0.000 | 0.000 | 5 |
 | 7 | `forms` | 0.000 | 0.000 | 0.000 | 5 |
 | 8 | `security` | 0.000 | 0.000 | 0.000 | 5 |
-| 9 | `sql-server-2005` | 0.000 | 0.000 | 0.000 | 5 |
+| 9 | `silverlight` | 0.000 | 0.000 | 0.000 | 5 |
 | 10 | `visual-studio-2008` | 0.000 | 0.000 | 0.000 | 5 |
 <!-- report-tables:end -->
 
@@ -293,17 +294,17 @@ Generated from the metrics files of Release v1.3.0: test split (615 Questions, 8
 Drawn from the same metrics files by `so-tagger docs`.
 
 <!-- report-charts:start -->
-![Grouped bar chart of the test metrics of the Taggers of Release v1.3.0 on 615 test Questions, one bar per Tagger (Linear tagger, then Transformer tagger) for each metric: micro-F1 0.51 and 0.49, macro-F1 0.46 and 0.34, P@1 0.61 and 0.59, P@3 0.31 and 0.32, P@5 0.21 and 0.22, R@1 0.45 and 0.44, R@3 0.62 and 0.64, R@5 0.69 and 0.71.](images/report/metrics-comparison.png)
+![Grouped bar chart of the test metrics of the Taggers of Release v1.5.0 on 629 test Questions, one bar per Tagger (Linear tagger, then Transformer tagger) for each metric: micro-F1 0.51 and 0.50, macro-F1 0.46 and 0.37, P@1 0.61 and 0.60, P@3 0.31 and 0.32, P@5 0.21 and 0.21, R@1 0.46 and 0.45, R@3 0.62 and 0.64, R@5 0.71 and 0.71.](images/report/metrics-comparison.png)
 
-*Look at macro-F1: the metric where the Taggers differ most (0.463 for the Linear tagger, 0.342 for the Transformer tagger).*
+*Look at macro-F1: the metric where the Taggers differ most (0.464 for the Linear tagger, 0.369 for the Transformer tagger).*
 
-![Two horizontal bar charts for the Linear tagger of Release v1.3.0: on the left its 10 best Supported tags by test F1, from regex at 1.00 down to perl at 0.80; on the right its 10 worst, all at F1 0.00, from security to internet-explorer, each bar labelled with the number of test Questions carrying the Tag.](images/report/linear-tag-f1.png)
+![Two horizontal bar charts for the Linear tagger of Release v1.5.0: on the left its 10 best Supported tags by test F1, from regex at 1.00 down to perl at 0.80; on the right its 10 worst, all at F1 0.00, from cocoa-touch to file, each bar labelled with the number of test Questions carrying the Tag.](images/report/linear-tag-f1.png)
 
 *Look at the n labels: 12 Supported tags of the Linear tagger score F1 0, with 3 to 5 test Questions each.*
 
-![Two horizontal bar charts for the Transformer tagger of Release v1.3.0: on the left its 10 best Supported tags by test F1, from nhibernate at 1.00 down to linq at 0.73; on the right its 10 worst, all at F1 0.00, from database to visual-studio-2008, each bar labelled with the number of test Questions carrying the Tag.](images/report/transformer-tag-f1.png)
+![Two horizontal bar charts for the Transformer tagger of Release v1.5.0: on the left its 10 best Supported tags by test F1, from nhibernate at 1.00 down to excel at 0.80; on the right its 10 worst, all at F1 0.00, from database to visual-studio-2008, each bar labelled with the number of test Questions carrying the Tag.](images/report/transformer-tag-f1.png)
 
-*Look at the n labels: 33 Supported tags of the Transformer tagger score F1 0, with 3 to 9 test Questions each.*
+*Look at the n labels: 31 Supported tags of the Transformer tagger score F1 0, with 3 to 9 test Questions each.*
 <!-- report-charts:end -->
 
 ### Qualitative comparison

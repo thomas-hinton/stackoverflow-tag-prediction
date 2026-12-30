@@ -149,7 +149,7 @@ takes a few clicks; the deploy hooks that keep it up to date are the only secret
 is live at <https://so-tagger-demo.onrender.com> (API: <https://so-tagger-api.onrender.com>).
 
 <!-- operations-production-release:start -->
-Production release: **[v1.3.0](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases/tag/v1.3.0)**, the latest published Release. Render serves it once both services have been redeployed; `curl -s https://so-tagger-api.onrender.com/health` shows the version the API actually serves.
+Production release: **[v1.5.0](https://github.com/thomas-hinton/stackoverflow-tag-prediction/releases/tag/v1.5.0)**, the latest published Release. Render serves it once both services have been redeployed; `curl -s https://so-tagger-api.onrender.com/health` shows the version the API actually serves.
 <!-- operations-production-release:end -->
 
 | Service | Image | Health check | Port |
