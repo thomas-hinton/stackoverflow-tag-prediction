@@ -122,7 +122,7 @@ RELEASE_NOTES_TEMPLATE = Path(__file__).resolve().parent / "templates" / "releas
 """The versioned template of the Release notes: the only source of their layout."""
 
 COMPARISON_SCHEMA_VERSION = 1
-"""The schema of the comparison file ``compare`` writes and the notes read (``docs/metrics.md``)."""
+"""The schema of the comparison file ``compare`` writes, for its readers (``docs/metrics.md``)."""
 
 _REPOSITORY_PATTERN = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 

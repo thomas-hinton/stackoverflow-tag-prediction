@@ -620,11 +620,11 @@ def outcome(
     Error: none failed, but a verdict is missing or unreadable, which says nothing about the
     Candidate.
     """
-    result = classify({"linear": linear_gate, "transformer": transformer_gate}, comparison, ci)
+    run_outcome = classify({"linear": linear_gate, "transformer": transformer_gate}, comparison, ci)
+    typer.echo(run_outcome.text(), nl=False)
     if markdown is not None:
-        _write_text(markdown, result.markdown())
-    typer.echo(result.text(), nl=False)
-    raise typer.Exit(code=result.name.exit_code)
+        _write_text(markdown, run_outcome.markdown())
+    raise typer.Exit(code=run_outcome.name.exit_code)
 
 
 @app.command()
