@@ -103,3 +103,7 @@ _Avoid_: Champion, old model, current model
 **Candidate**:
 The pair of Taggers trained on a new dataset and not yet published; it becomes a Release only if each Tagger passes its Quality gate and is not worse than the same kind in the Production release.
 _Avoid_: Challenger, new model
+
+**Outcome**:
+What a pipeline run concludes: *passed*, *rejected* (a Quality gate, the comparison with the Production release or CI failed) or *error* (a verdict is missing, which says nothing about the Candidate).
+_Avoid_: Status, result, failure (alone)

@@ -109,7 +109,9 @@ Each directory holds one Tagger directory per kind, named after it (`linear/`, `
 A kind passes when the Candidate's micro-F1 ≥ the Production release's - `[comparison]
 tolerance` (`config.toml`); the comparison passes only when every kind compared passes, since a
 Release holds both. It exits with code 1 and one line per regressing Tagger otherwise. It does
-not replace the quality gate: the absolute floors are checked by `gate`.
+not replace the quality gate: the absolute floors are checked by `gate`. A crash also exits with
+code 1: `so-tagger outcome` tells the two apart by reading the comparison file
+([outcome of a pipeline run](operations.md#outcome-of-a-pipeline-run)).
 
 It writes `metrics/comparison.json` (`--output`) and `metrics/comparison.md` (`--table`), and
 prints the Markdown table, ready for a run summary, a pull request comment or Release notes.

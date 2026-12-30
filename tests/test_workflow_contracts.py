@@ -329,6 +329,17 @@ def so_tagger(repo: Path, *args: str) -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def fake_uv(directory: Path) -> None:
+    """A `uv` whose `uv run so-tagger ...` runs the real CLI of this checkout."""
+    uv = directory / "uv"
+    uv.write_text(
+        f'#!/bin/sh\n[ "$1" = run ] && [ "$2" = so-tagger ] || exit 2\nshift 2\n'
+        f'exec {SO_TAGGER} "$@"\n',
+        encoding="utf-8",
+    )
+    uv.chmod(0o755)
+
+
 class ReleasedRepository:
     """A git repository shaped like this one, on the fixture dataset, whose Production release
     `v1.0.0` was tagged before the Questions with an id of 1400 or more were collected."""
@@ -348,18 +359,11 @@ class ReleasedRepository:
         self._fake_tools()
 
     def _fake_tools(self) -> None:
-        # `uv run so-tagger ...` runs the real CLI of this checkout; `gh` lists the Releases.
         self.bin.mkdir()
-        uv = self.bin / "uv"
-        uv.write_text(
-            f'#!/bin/sh\n[ "$1" = run ] && [ "$2" = so-tagger ] || exit 2\nshift 2\n'
-            f'exec {SO_TAGGER} "$@"\n',
-            encoding="utf-8",
-        )
-        gh = self.bin / "gh"
+        fake_uv(self.bin)
+        gh = self.bin / "gh"  # lists the Releases
         gh.write_text('#!/bin/sh\nprintf "%s" "$FAKE_LATEST_RELEASE"\n', encoding="utf-8")
-        for tool in (uv, gh):
-            tool.chmod(0o755)
+        gh.chmod(0o755)
 
     def commit(self, message: str) -> None:
         git(self.repo, "add", "--all")
@@ -802,7 +806,32 @@ def test_the_pipeline_docs_quote_the_size_of_the_grown_raw_dataset() -> None:
     assert '--raw-questions "$RAW_QUESTIONS"' in regenerate
 
 
-def write_pipeline_summary(tmp_path: Path, **env: str) -> str:
+def write_metrics_files(directory: Path) -> None:
+    """The Metrics files of the verdict artifacts, as the summary job downloads them."""
+    (directory / "metrics").mkdir(parents=True)
+    for kind, micro_f1 in (("linear", 0.50847), ("transformer", 0.49)):
+        report = {"schema_version": 1, "tagger": kind, "metrics": {"micro_f1": micro_f1}}
+        (directory / "metrics" / f"{kind}-test.json").write_text(json.dumps(report))
+
+
+def write_comparison_artifact(directory: Path, *, passed: bool) -> None:
+    """The comparison artifact, whose Linear tagger regresses unless ``passed``."""
+    scores = {"candidate_micro_f1": 0.5, "production_micro_f1": 0.5, "tolerance": 0.01}
+    report = {
+        "schema_version": 1,
+        "passed": passed,
+        "taggers": {
+            "linear": {**scores, "candidate_micro_f1": 0.5 if passed else 0.4, "passed": passed},
+            "transformer": {**scores, "passed": True},
+        },
+    }
+    (directory / "comparison").mkdir(parents=True)
+    (directory / "comparison" / "comparison.json").write_text(json.dumps(report))
+    (directory / "comparison" / "comparison.md").write_text("## The table of the comparison\n")
+
+
+def write_pipeline_summary(tmp_path: Path, *, classify: bool = True, **env: str) -> str:
+    """The summary written by the last two steps; without ``classify``, by the last one alone."""
     output = tmp_path / "summary.md"
     output.touch()
     values = {
@@ -815,9 +844,14 @@ def write_pipeline_summary(tmp_path: Path, **env: str) -> str:
         "TRANSFORMER_GATE": "failed",
         **env,
     }
-    script = step_script(PIPELINE, "summary", "Write the summary")
-    result = run_script(script, tmp_path, GITHUB_STEP_SUMMARY=str(output), **values)
-    assert result.returncode == 0, result.stdout + result.stderr
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    fake_uv(tools)
+    values["PATH"] = f"{tools}{os.pathsep}{os.environ['PATH']}"
+    for name in (*(["Classify the outcome"] if classify else []), "Write the summary"):
+        script = step_script(PIPELINE, "summary", name)
+        result = run_script(script, tmp_path, GITHUB_STEP_SUMMARY=str(output), **values)
+        assert result.returncode == 0, result.stdout + result.stderr
     return output.read_text(encoding="utf-8")
 
 
@@ -849,6 +883,7 @@ def test_the_pipeline_summary_says_what_did_not_run(tmp_path: Path) -> None:
     assert "| linear | unknown |" in summary
     assert "| transformer | not-run |" in summary
     assert "No comparison" in summary
+    assert "| Linear tagger | not evaluated | not compared |" in summary
     assert "Dry run: nothing published" in summary
 
 
@@ -864,3 +899,66 @@ def test_the_pipeline_summary_says_when_no_candidate_was_versioned(tmp_path: Pat
 
     assert "stopped before collecting" in summary
     assert "nothing published" in summary
+
+
+def test_the_pipeline_summary_job_classifies_the_outcome_before_writing_it() -> None:
+    steps = load(PIPELINE)["jobs"]["summary"]["steps"]
+    (index,) = [i for i, step in enumerate(steps) if "so-tagger outcome" in step.get("run", "")]
+    classify = steps[index]
+
+    assert classify["env"] == {
+        "LINEAR_GATE": "${{ needs.train.outputs.linear_gate }}",
+        "TRANSFORMER_GATE": "${{ needs.train.outputs.transformer_gate }}",
+    }
+    # A dry run has no pull request, hence no CI to classify.
+    assert "--ci" not in classify["run"]
+    # The checkout empties the workspace: it comes before the downloads the command reads.
+    assert steps[0]["uses"].startswith("actions/checkout@")
+    assert index == len(steps) - 2
+    # Whatever fails before it, the summary is written.
+    assert all(step["continue-on-error"] is True for step in steps[:-1])
+    assert steps[-1]["name"] == "Write the summary"
+
+
+def test_the_pipeline_summary_starts_with_a_passed_outcome(tmp_path: Path) -> None:
+    write_comparison_artifact(tmp_path, passed=True)
+
+    summary = write_pipeline_summary(tmp_path, TRANSFORMER_GATE="passed")
+
+    assert summary.startswith("# Pipeline: Candidate v1.5.0\n\n**Outcome: passed**\n")
+    assert "not compared" not in summary
+
+
+def test_the_pipeline_summary_tells_a_regression_from_a_crashed_comparison(
+    tmp_path: Path,
+) -> None:
+    regressed, crashed = tmp_path / "regressed", tmp_path / "crashed"
+    write_comparison_artifact(regressed, passed=False)
+    write_metrics_files(crashed)
+
+    regression = write_pipeline_summary(regressed, TRANSFORMER_GATE="passed")
+    crash = write_pipeline_summary(crashed, TRANSFORMER_GATE="passed")
+
+    assert "**Outcome: rejected**\n\n- Comparison: The linear Tagger regresses" in regression
+    assert "**Outcome: error**\n\n- Comparison: there is no comparison file" in crash
+
+
+def test_the_pipeline_summary_shows_the_candidates_micro_f1_when_nothing_was_compared(
+    tmp_path: Path,
+) -> None:
+    write_metrics_files(tmp_path)
+
+    summary = write_pipeline_summary(tmp_path, TRANSFORMER_GATE="passed")
+
+    assert "| Tagger | Candidate (v1.5.0) | Production release (v1.4.0) |" in summary
+    assert "| Linear tagger | 0.5085 | not compared |" in summary
+    assert "| Transformer tagger | 0.4900 | not compared |" in summary
+
+
+def test_the_pipeline_summary_is_an_error_when_the_outcome_command_did_not_run(
+    tmp_path: Path,
+) -> None:
+    summary = write_pipeline_summary(tmp_path, classify=False)
+
+    assert "**Outcome: error**" in summary
+    assert "could not be classified" in summary

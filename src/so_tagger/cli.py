@@ -50,6 +50,7 @@ from so_tagger.evaluation import (
     metrics_report,
     summary,
 )
+from so_tagger.outcome import CiConclusion, classify
 from so_tagger.quality_gate import QualityGateError, check_quality_gate, read_metrics_file
 from so_tagger.release import (
     RELEASE_NOTES_TEMPLATE,
@@ -576,6 +577,54 @@ def compare(
         for failure in comparison.failures:
             typer.echo(f"Error: {failure.reason()}", err=True)
         raise typer.Exit(code=1)
+
+
+@app.command()
+def outcome(
+    linear_gate: Annotated[
+        str,
+        typer.Option(
+            help="Quality-gate verdict of the Linear tagger: passed or failed; anything else "
+            "(empty, not-run) means that it is absent or unreadable."
+        ),
+    ] = "",
+    transformer_gate: Annotated[
+        str, typer.Option(help="Quality-gate verdict of the Transformer tagger, likewise.")
+    ] = "",
+    comparison: Annotated[
+        Path,
+        typer.Option(help="Comparison file written by `compare`; it may not exist."),
+    ] = DEFAULT_COMPARISON_PATH,
+    ci: Annotated[
+        CiConclusion | None,
+        typer.Option(
+            help="Conclusion of the pull request's ci check. Without it, CI is not part of the "
+            "verdict, as in a dry run."
+        ),
+    ] = None,
+    markdown: Annotated[
+        Path | None,
+        typer.Option(
+            help="Also write the outcome and its causes to this file, as Markdown.",
+            dir_okay=False,
+        ),
+    ] = None,
+) -> None:
+    """Say whether a pipeline run passed, was rejected or stopped on an error, and why.
+
+    Prints the outcome alone on the first line (`passed`, `rejected` or `error`), then one line
+    per cause. Exits with code 0 when passed, 3 when rejected and 4 on an error. Any other code
+    is a crash (1) or a bad call (2) of the command itself, to be treated as an error.
+
+    Rejected: a quality gate, the comparison or CI failed, even when other evidence is missing.
+    Error: none failed, but a verdict is missing or unreadable, which says nothing about the
+    Candidate.
+    """
+    run_outcome = classify({"linear": linear_gate, "transformer": transformer_gate}, comparison, ci)
+    typer.echo(run_outcome.text(), nl=False)
+    if markdown is not None:
+        _write_text(markdown, run_outcome.markdown())
+    raise typer.Exit(code=run_outcome.name.exit_code)
 
 
 @app.command()
