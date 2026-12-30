@@ -3,9 +3,10 @@
 A workflow run cannot be started from the tests: they check the contracts between the manual CT
 entry point, its two reusable building blocks (train and publish) and the CD workflow, so that a
 change on either side of a `workflow_call` cannot silently break a training run or a Release.
-They check that the pipeline's dry run trains through the same train block, never overlaps a CT
-run and publishes nothing. They also check the Render deployment's inputs, and its secrets
-against those the operations guide tells the maintainer to create.
+They check that the pipeline trains through the same train block and never overlaps a CT run,
+that its dry run writes nothing to the repository and that its real run stops at the verdict.
+They also check the Render deployment's inputs, and its secrets against those the operations
+guide tells the maintainer to create.
 """
 
 import io
@@ -15,6 +16,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -670,17 +672,6 @@ def run_script(script: str, cwd: Path, **env: str) -> subprocess.CompletedProces
     return run("bash", "-e", "-c", script, cwd=cwd, env={**os.environ, **env})
 
 
-@pytest.mark.parametrize(("dry_run", "code"), [("true", 0), ("false", 1)])
-def test_the_pipeline_refuses_a_real_run_for_now(tmp_path: Path, dry_run: str, code: int) -> None:
-    steps = load(PIPELINE)["jobs"]["collect"]["steps"]
-
-    result = run_script(steps[0]["run"], tmp_path, DRY_RUN=dry_run)
-
-    assert steps[0]["env"] == {"DRY_RUN": "${{ inputs.dry_run }}"}
-    assert result.returncode == code
-    assert ("::error::" in result.stdout) == (code == 1)
-
-
 def test_the_pipeline_checks_the_caps_and_the_version_before_collecting() -> None:
     runs = [step.get("run", "") for step in load(PIPELINE)["jobs"]["collect"]["steps"]]
     order = [
@@ -694,22 +685,6 @@ def test_the_pipeline_checks_the_caps_and_the_version_before_collecting() -> Non
     ]
 
     assert order == sorted(set(order))
-
-
-def test_the_pipeline_trains_on_its_uncommitted_data_through_the_train_block() -> None:
-    pipeline = load(PIPELINE)
-    _, train = job_calling(pipeline, TRAIN)
-    (upload,) = [
-        step
-        for step in steps_using(PIPELINE, "collect", "actions/upload-artifact")
-        if step["with"]["path"] == "data/"
-    ]
-    tag = "${{ needs.collect.outputs.release_tag }}"
-
-    assert train["needs"] == "collect"
-    assert train["with"] == {"release_tag": tag, "data_artifact": f"pipeline-data-{tag}"}
-    assert upload["with"]["name"] == "pipeline-data-${{ steps.version.outputs.release_tag }}"
-    assert upload["with"]["path"] == "data/"
 
 
 def test_the_pipeline_uploads_the_data_statistics_of_its_collection_as_their_own_artifact() -> None:
@@ -746,31 +721,6 @@ def test_the_pipeline_summary_reads_the_raw_questions_from_the_collect_job() -> 
     assert write["env"]["RAW_QUESTIONS_AFTER"] == "${{ needs.collect.outputs.raw_questions_after }}"
 
 
-def test_the_pipeline_reads_only_the_documented_stackexchange_key() -> None:
-    text = (WORKFLOWS / PIPELINE).read_text(encoding="utf-8")
-    steps = load(PIPELINE)["jobs"]["collect"]["steps"]
-    readers = [step["name"] for step in steps if "secrets." in str(step)]
-
-    assert set(re.findall(r"secrets\.(\w+)", text)) == {"STACKEXCHANGE_KEY"}
-    assert readers == ["Collect Questions"]
-    assert "gh secret set STACKEXCHANGE_KEY" in OPERATIONS.read_text(encoding="utf-8")
-
-
-def test_the_pipeline_dry_run_publishes_nothing() -> None:
-    pipeline = load(PIPELINE)
-    text = (WORKFLOWS / PIPELINE).read_text(encoding="utf-8")
-
-    # Read-only permissions, and only the train block called: no publication, image or deployment.
-    assert pipeline["permissions"] == {"contents": "read"}
-    assert all(
-        job.get("permissions", {}) in ({}, {"contents": "read"})
-        for job in pipeline["jobs"].values()
-    )
-    assert set(calls(pipeline)) == {TRAIN}
-    for command in ("git push", "git tag", "gh pr", "gh release create"):
-        assert command not in text
-
-
 def test_each_pipeline_job_downloads_only_what_it_reads() -> None:
     tag = "${{ needs.collect.outputs.release_tag }}"
 
@@ -781,11 +731,12 @@ def test_each_pipeline_job_downloads_only_what_it_reads() -> None:
 
     assert wanted("compare") == {f"pipeline-data-{tag}", f"*-tagger-{tag}"}
     assert wanted("docs") == {f"*-verdict-{tag}"}
-    assert wanted("summary") == {f"*-verdict-{tag}", f"pipeline-comparison-{tag}"}
-    # Whatever happened before, the summary is written.
-    assert load(PIPELINE)["jobs"]["summary"]["if"] == "${{ always() }}"
-    for step in downloads(PIPELINE, "summary"):
-        assert step["continue-on-error"] is True
+    # Whatever happened before, the outcome is classified and the summary is written.
+    for job in ("verdict", "summary"):
+        assert wanted(job) == {f"*-verdict-{tag}", f"pipeline-comparison-{tag}"}
+        assert load(PIPELINE)["jobs"][job]["if"] == "${{ always() }}"
+        for step in downloads(PIPELINE, job):
+            assert step["continue-on-error"] is True
 
 
 def test_the_pipeline_docs_quote_the_size_of_the_grown_raw_dataset() -> None:
@@ -831,9 +782,9 @@ def write_comparison_artifact(directory: Path, *, passed: bool) -> None:
 
 
 def write_pipeline_summary(tmp_path: Path, *, classify: bool = True, **env: str) -> str:
-    """The summary written by the last two steps; without ``classify``, by the last one alone."""
-    output = tmp_path / "summary.md"
-    output.touch()
+    """The summary written after the verdict job; without ``classify``, as if that job had died."""
+    summary = tmp_path / "summary.md"
+    summary.touch()
     values = {
         "RELEASE_TAG": "v1.5.0",
         "PRODUCTION": "v1.4.0",
@@ -842,17 +793,53 @@ def write_pipeline_summary(tmp_path: Path, *, classify: bool = True, **env: str)
         "RAW_QUESTIONS_AFTER": "4380",
         "LINEAR_GATE": "passed",
         "TRANSFORMER_GATE": "failed",
+        "DRY_RUN": "true",
+        "BRANCH": "main",
+        "PULL_REQUEST": "",
+        "CI_CONCLUSION": "",
         **env,
     }
+    outputs = classify_outcome(tmp_path, **values) if classify else {}
+    result = run_script(
+        step_script(PIPELINE, "summary", "Write the summary"),
+        tmp_path,
+        **values,
+        OUTCOME=outputs.get("outcome", ""),
+        GATES=outputs.get("gates", ""),
+        GITHUB_STEP_SUMMARY=str(summary),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return summary.read_text(encoding="utf-8")
+
+
+def classify_outcome(tmp_path: Path, **env: str) -> dict[str, str]:
+    """The outputs of the verdict job's classification, on the artifacts in ``tmp_path``."""
     tools = tmp_path / "bin"
     tools.mkdir()
     fake_uv(tools)
-    values["PATH"] = f"{tools}{os.pathsep}{os.environ['PATH']}"
-    for name in (*(["Classify the outcome"] if classify else []), "Write the summary"):
-        script = step_script(PIPELINE, "summary", name)
-        result = run_script(script, tmp_path, GITHUB_STEP_SUMMARY=str(output), **values)
-        assert result.returncode == 0, result.stdout + result.stderr
-    return output.read_text(encoding="utf-8")
+    path = f"{tools}{os.pathsep}{os.environ['PATH']}"
+    output = tmp_path / "outcome-output"
+    output.touch()
+    result = run_script(
+        step_script(PIPELINE, "verdict", "Classify the outcome"),
+        tmp_path,
+        **{**env, "PATH": path, "GITHUB_OUTPUT": str(output)},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return step_outputs(output)
+
+
+def step_outputs(path: Path) -> dict[str, str]:
+    """What a step wrote to GITHUB_OUTPUT, multi-line values included."""
+    outputs: dict[str, str] = {}
+    lines = iter(path.read_text(encoding="utf-8").splitlines())
+    for line in lines:
+        if "<<" in line:
+            name, delimiter = line.split("<<", 1)
+            outputs[name] = "\n".join(iter(lines.__next__, delimiter))
+        else:
+            name, outputs[name] = line.split("=", 1)
+    return outputs
 
 
 def test_the_pipeline_summary_shows_the_version_the_counts_and_every_verdict(
@@ -901,25 +888,6 @@ def test_the_pipeline_summary_says_when_no_candidate_was_versioned(tmp_path: Pat
     assert "nothing published" in summary
 
 
-def test_the_pipeline_summary_job_classifies_the_outcome_before_writing_it() -> None:
-    steps = load(PIPELINE)["jobs"]["summary"]["steps"]
-    (index,) = [i for i, step in enumerate(steps) if "so-tagger outcome" in step.get("run", "")]
-    classify = steps[index]
-
-    assert classify["env"] == {
-        "LINEAR_GATE": "${{ needs.train.outputs.linear_gate }}",
-        "TRANSFORMER_GATE": "${{ needs.train.outputs.transformer_gate }}",
-    }
-    # A dry run has no pull request, hence no CI to classify.
-    assert "--ci" not in classify["run"]
-    # The checkout empties the workspace: it comes before the downloads the command reads.
-    assert steps[0]["uses"].startswith("actions/checkout@")
-    assert index == len(steps) - 2
-    # Whatever fails before it, the summary is written.
-    assert all(step["continue-on-error"] is True for step in steps[:-1])
-    assert steps[-1]["name"] == "Write the summary"
-
-
 def test_the_pipeline_summary_starts_with_a_passed_outcome(tmp_path: Path) -> None:
     write_comparison_artifact(tmp_path, passed=True)
 
@@ -962,3 +930,629 @@ def test_the_pipeline_summary_is_an_error_when_the_outcome_command_did_not_run(
 
     assert "**Outcome: error**" in summary
     assert "could not be classified" in summary
+
+
+# The real run of the pipeline. `gh` is a script answering from a table and logging its calls.
+
+REAL_RUN = "${{ !inputs.dry_run }}"
+REPOSITORY = "octo/tags"
+RUNS = f"https://github.com/{REPOSITORY}/actions/runs"
+PULL_REQUEST = f"https://github.com/{REPOSITORY}/pull/7"
+WORKFLOW_ENV = {
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_REPOSITORY": REPOSITORY,
+    "GITHUB_RUN_ID": "99",
+    "GITHUB_REF_NAME": "main",
+}
+
+
+class FakeGitHub:
+    """A `gh` on the PATH: the first answer whose key is in the call is printed.
+
+    An answer of ``None`` makes the call fail, as `gh` does, with the error's body on stdout.
+    """
+
+    def __init__(self, directory: Path, answers: dict[str, str | None] | None = None) -> None:
+        self.directory = directory / "gh-bin"
+        self.directory.mkdir()
+        self.log = directory / "gh-calls.jsonl"
+        self.log.touch()
+        gh = self.directory / "gh"
+        gh.write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            f"answers = {answers or {}!r}\n"
+            "args = sys.argv[1:]\n"
+            "for index, arg in enumerate(args):\n"
+            "    if arg == '--body-file':\n"
+            "        args[index + 1] = open(args[index + 1], encoding='utf-8').read()\n"
+            f"with open({str(self.log)!r}, 'a', encoding='utf-8') as log:\n"
+            "    log.write(json.dumps([os.environ.get('GH_TOKEN', ''), *args]) + '\\n')\n"
+            "for key, answer in answers.items():\n"
+            "    if key in ' '.join(args):\n"
+            '        print(\'{"message": "Server Error"}\' if answer is None else answer)\n'
+            "        sys.exit(answer is None)\n",
+            encoding="utf-8",
+        )
+        gh.chmod(0o755)
+        sleep = self.directory / "sleep"
+        sleep.write_text("#!/bin/sh\nexit 9\n", encoding="utf-8")
+        sleep.chmod(0o755)
+
+    @property
+    def env(self) -> dict[str, str]:
+        path = f"{self.directory}{os.pathsep}{os.environ['PATH']}"
+        return {**WORKFLOW_ENV, "PATH": path, "GH_TOKEN": "default"}
+
+    def calls(self, command: str) -> list[list[str]]:
+        """The calls starting with ``command``, each one led by the token it was made with."""
+        lines = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        return [line for line in lines if " ".join(line[1:]).startswith(command)]
+
+
+def pipeline_step(job: str, name: str) -> dict[str, Any]:
+    steps: list[dict[str, Any]] = load(PIPELINE)["jobs"][job]["steps"]
+    return next(step for step in steps if step.get("name") == name)
+
+
+START_CHECKS = ("Check the pipeline token", "Refuse to start while a rejected pull request is open")
+CLEAN_UP = "Close what earlier runs left open"
+OPEN = "Open the pull request"
+COMMIT_DOCS = "Commit the documentation to the pull request"
+WAIT = "Wait for the ci check"
+REJECT = "Label the rejected pull request and say why"
+
+
+def test_a_real_run_checks_the_token_and_the_rejected_pull_requests_before_anything_else() -> None:
+    names = [step.get("name") for step in load(PIPELINE)["jobs"]["collect"]["steps"]]
+
+    assert tuple(names[:2]) == START_CHECKS
+    assert names.index("Compute the next version") < names.index(CLEAN_UP)
+    assert names.index(CLEAN_UP) < names.index("Collect Questions")
+    assert names.index("Upload the data statistics") < names.index(OPEN)
+
+
+def test_the_steps_that_write_to_github_never_run_in_a_dry_run() -> None:
+    writers = {
+        (job_id, step["name"]): step["if"]
+        for job_id, job in load(PIPELINE)["jobs"].items()
+        for step in job.get("steps", [])
+        if "secrets.PIPELINE_TOKEN" in str(step)
+    }
+
+    assert set(writers) == {
+        ("collect", START_CHECKS[0]),
+        ("collect", CLEAN_UP),
+        ("collect", OPEN),
+        ("docs", COMMIT_DOCS),
+        ("verdict", REJECT),
+    }
+    assert all("!inputs.dry_run" in condition for condition in writers.values())
+    assert pipeline_step("collect", START_CHECKS[1])["if"] == REAL_RUN
+    text = (WORKFLOWS / PIPELINE).read_text(encoding="utf-8")
+    writing = r"git .*push|gh label create|gh pr (?:create|close|comment)|--method (?:POST|DELETE)"
+    in_writers = "".join(pipeline_step(job, name)["run"] for job, name in writers)
+    assert len(re.findall(writing, text)) == len(re.findall(writing, in_writers)) > 0
+
+
+def test_the_pipeline_never_merges_releases_or_deploys_yet() -> None:
+    pipeline = load(PIPELINE)
+    text = (WORKFLOWS / PIPELINE).read_text(encoding="utf-8")
+
+    assert pipeline["permissions"] == {"contents": "read"}
+    for job in pipeline["jobs"].values():
+        assert set(job.get("permissions", {}).values()) <= {"read"}
+    assert set(calls(pipeline)) == {TRAIN}
+    for command in ("git tag", "gh pr merge", "gh release create"):
+        assert command not in text
+
+
+def test_a_real_run_can_only_merge_when_launched_from_main() -> None:
+    merge = pipeline_step("verdict", "Merge the pull request")
+    stop = pipeline_step("verdict", "Stop before the merge")
+
+    passed = "!inputs.dry_run && steps.outcome.outputs.name == 'passed'"
+    assert merge["if"] == f"${{{{ {passed} && github.ref == 'refs/heads/main' }}}}"
+    assert stop["if"] == f"${{{{ {passed} && github.ref != 'refs/heads/main' }}}}"
+    assert "Candidate passed; merging is not implemented yet" in merge["run"]
+
+
+def test_a_passed_run_launched_from_another_branch_stops_successfully(tmp_path: Path) -> None:
+    script = step_script(PIPELINE, "verdict", "Stop before the merge")
+
+    result = run_script(script, tmp_path, BRANCH="feat/x")
+
+    assert result.returncode == 0
+    assert "::notice::Launched from feat/x: real runs merge only from main" in result.stdout
+
+
+def test_a_real_run_that_is_rejected_or_stops_on_an_error_fails(tmp_path: Path) -> None:
+    step = pipeline_step("verdict", "Fail unless the Candidate passed")
+
+    # Also when the outcome is unknown, because the classification itself crashed.
+    assert step["if"] == "${{ !inputs.dry_run && steps.outcome.outputs.name != 'passed' }}"
+    for name in ("rejected", "error", ""):
+        result = run_script(step["run"], tmp_path, OUTCOME=name)
+        assert result.returncode == 1
+        assert f"::error::Outcome: {name or 'error'}" in result.stdout
+
+
+def test_the_secrets_and_the_labels_of_the_pipeline_are_documented() -> None:
+    text = (WORKFLOWS / PIPELINE).read_text(encoding="utf-8")
+    guide = section(OPERATIONS.read_text(encoding="utf-8"), "Training and releasing")
+    readers = [
+        step["name"]
+        for step in load(PIPELINE)["jobs"]["collect"]["steps"]
+        if "secrets.STACKEXCHANGE_KEY" in str(step)
+    ]
+
+    assert set(re.findall(r"secrets\.(\w+)", text)) == {"STACKEXCHANGE_KEY", "PIPELINE_TOKEN"}
+    assert readers == ["Collect Questions"]
+    assert "gh secret set STACKEXCHANGE_KEY" in OPERATIONS.read_text(encoding="utf-8")
+    assert "gh secret set PIPELINE_TOKEN" in guide
+    assert "\n### The pipeline token\n" in guide  # named by the errors of the workflow
+    for label in ("pipeline", "model-rejected"):
+        assert f"gh label create {label} " in text or f'"{label}"' in text
+        assert f"`{label}`" in guide
+
+
+def test_a_real_run_without_the_token_fails_naming_the_secret(tmp_path: Path) -> None:
+    script = step_script(PIPELINE, "collect", START_CHECKS[0])
+
+    missing = run_script(script, tmp_path, PIPELINE_TOKEN="")
+
+    assert missing.returncode == 1
+    assert "PIPELINE_TOKEN" in missing.stdout and "docs/operations.md" in missing.stdout
+    assert run_script(script, tmp_path, PIPELINE_TOKEN="token").returncode == 0
+
+
+def test_a_real_run_is_refused_while_a_rejected_pull_request_is_open(tmp_path: Path) -> None:
+    script = step_script(PIPELINE, "collect", START_CHECKS[1])
+    blocked, free = tmp_path / "blocked", tmp_path / "free"
+    blocked.mkdir()
+    free.mkdir()
+
+    refused = run_script(
+        script, blocked, **FakeGitHub(blocked, {"model-rejected": PULL_REQUEST}).env
+    )
+    started = run_script(script, free, **FakeGitHub(free).env)
+
+    assert refused.returncode == 1
+    assert "::error::" in refused.stdout and PULL_REQUEST in refused.stdout
+    assert started.returncode == 0
+
+
+@pytest.fixture
+def clone(tmp_path: Path) -> Path:
+    """A clone of a repository with one commit on main, holding a small data/ and a README."""
+    remote, clone = tmp_path / "remote.git", tmp_path / "clone"
+    git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=main", str(remote))
+    git(tmp_path, "clone", "--quiet", str(remote), str(clone))
+    git(clone, "config", "user.name", "Test")
+    git(clone, "config", "user.email", "test@example.com")
+    git(clone, "switch", "--quiet", "--create", "main")
+    (clone / "data" / "splits").mkdir(parents=True)
+    (clone / "data" / "stackoverflow_posts.csv").write_text("old\n")
+    (clone / "data" / "splits" / "test.jsonl").write_text("old\n")
+    (clone / "docs" / "images" / "report").mkdir(parents=True)
+    for file in ("README.md", "docs/report.md", "docs/operations.md", "docs/images/report/a.png"):
+        (clone / file).write_text("old\n")
+    (clone / ".gitignore").write_text("data/prepared/\n/metrics/\n")
+    git(clone, "add", ".")
+    git(clone, "commit", "--quiet", "--message", "first")
+    git(clone, "push", "--quiet", "origin", "main")
+    return clone
+
+
+def git_output(repo: Path, *args: str) -> str:
+    result = run("git", *args, cwd=repo)
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip()
+
+
+def remote_branches(clone: Path) -> set[str]:
+    refs = git_output(clone, "ls-remote", "--heads", "origin").splitlines()
+    return {line.split("refs/heads/", 1)[1] for line in refs}
+
+
+def clean_up(clone: Path, github: FakeGitHub) -> subprocess.CompletedProcess[str]:
+    script = step_script(PIPELINE, "collect", CLEAN_UP)
+    return run_script(script, clone, **github.env, PIPELINE_TOKEN="pipeline", RELEASE_TAG="v1.6.0")
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "ended"),
+    [("failure", "stopped with an error"), ("success", "passed without merging")],
+)
+def test_a_real_run_closes_the_pull_requests_earlier_runs_left_open(
+    tmp_path: Path, clone: Path, conclusion: str, ended: str
+) -> None:
+    left = "7\tpipeline/v1.5.0\tfalse\t42\n8\tpipeline/v1.5.0\ttrue\t"
+    github = FakeGitHub(tmp_path, {"pr list --state open --limit": left, "runs/42": conclusion})
+
+    result = clean_up(clone, github)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    left_by_run, left_by_unknown = github.calls("pr close")
+    assert left_by_run == [
+        "pipeline",
+        *("pr", "close", "7", "--comment"),
+        f"Closed: left open by run {RUNS}/42, which {ended}; replaced by run {RUNS}/99.",
+    ]
+    assert "left open by an earlier run, which stopped with an error" in left_by_unknown[-1]
+    # The branch of a fork is not the pipeline's to delete.
+    (deletion,) = github.calls("api --method DELETE")
+    assert deletion[0] == "pipeline"
+    assert deletion[-1] == f"repos/{REPOSITORY}/git/refs/heads/pipeline/v1.5.0"
+
+
+def test_a_real_run_deletes_a_leftover_branch_of_its_version_without_a_pull_request(
+    tmp_path: Path, clone: Path
+) -> None:
+    git(clone, "push", "--quiet", "origin", "main:refs/heads/pipeline/v1.6.0")
+    github = FakeGitHub(tmp_path)
+
+    result = clean_up(clone, github)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    (deletion,) = github.calls("api --method DELETE")
+    assert deletion[-1] == f"repos/{REPOSITORY}/git/refs/heads/pipeline/v1.6.0"
+
+
+def test_a_real_run_never_deletes_the_branch_of_an_open_pull_request_it_did_not_close(
+    tmp_path: Path, clone: Path
+) -> None:
+    git(clone, "push", "--quiet", "origin", "main:refs/heads/pipeline/v1.6.0")
+    github = FakeGitHub(tmp_path, {"--head pipeline/v1.6.0": PULL_REQUEST})
+
+    result = clean_up(clone, github)
+
+    assert result.returncode == 1
+    assert "::error::" in result.stdout and PULL_REQUEST in result.stdout
+    assert github.calls("api --method DELETE") == []
+
+
+def test_a_real_run_with_nothing_left_over_closes_and_deletes_nothing(
+    tmp_path: Path, clone: Path
+) -> None:
+    github = FakeGitHub(tmp_path)
+
+    result = clean_up(clone, github)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert github.calls("pr close") == github.calls("api --method DELETE") == []
+
+
+def open_pull_request(clone: Path, github: FakeGitHub, *, branch: str = "main") -> dict[str, str]:
+    (clone / "data" / "stackoverflow_posts.csv").write_text("grown\n")
+    (clone / "data" / "splits" / "test.jsonl").write_text("extended\n")
+    (clone / "data" / "prepared").mkdir()
+    (clone / "data" / "prepared" / "questions.jsonl").write_text("regenerated by prepare\n")
+    (clone / "metrics").mkdir()
+    stats = {
+        "schema_version": 1,
+        "raw_questions_before": 4200,
+        "raw_questions_after": 5180,
+        "questions_requested": 1000,
+        "questions_collected": 1003,
+        "questions_appended": 980,
+    }
+    (clone / "metrics" / "data-stats.json").write_text(json.dumps(stats))
+    output = clone / "metrics" / "output"
+    env = {**github.env, "GITHUB_REF_NAME": branch, "GH_TOKEN": "pipeline"}
+    result = run_script(
+        step_script(PIPELINE, "collect", OPEN),
+        clone,
+        **env,
+        RELEASE_TAG="v1.6.0",
+        PRODUCTION="v1.5.0",
+        DATA_STATS="metrics/data-stats.json",
+        BRANCH=branch,
+        GITHUB_OUTPUT=str(output),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    return step_outputs(output)
+
+
+def test_a_real_run_opens_a_labelled_pull_request_with_the_grown_data(
+    tmp_path: Path, clone: Path
+) -> None:
+    github = FakeGitHub(tmp_path, {"label list": "pipeline", "pr create": PULL_REQUEST})
+
+    outputs = open_pull_request(clone, github)
+
+    git(clone, "fetch", "--quiet", "origin")
+    head = git_output(clone, "rev-parse", "origin/pipeline/v1.6.0")
+    assert outputs == {"commit": head, "url": PULL_REQUEST}
+    assert git_output(clone, "rev-parse", f"{head}^") == git_output(clone, "rev-parse", "main")
+    assert git_output(clone, "diff", "--name-only", "main", head).splitlines() == [
+        "data/splits/test.jsonl",
+        "data/stackoverflow_posts.csv",
+    ]
+    (create,) = github.calls("pr create")
+    options = dict(zip(create[3::2], create[4::2], strict=True))
+    title = "chore(data): add 980 Questions for v1.6.0"
+    assert options["--title"] == title == git_output(clone, "log", "-1", "--format=%s", head)
+    assert options["--base"] == "main"
+    assert options["--head"] == "pipeline/v1.6.0"
+    assert options["--label"] == "pipeline"
+    body = options["--body-file"]
+    for text in ("v1.6.0", "v1.5.0", "4,200", "5,180", "1,000", "1,003", "980", f"{RUNS}/99"):
+        assert text in body
+    assert "Launched from" not in body
+    assert not re.search(r"(?i)\b(clos|fix|resolv)\w* #", body)
+    # Only the label that does not exist yet is created.
+    assert [call[3] for call in github.calls("label create")] == ["model-rejected"]
+
+
+def test_the_pull_request_of_a_run_launched_from_another_branch_names_it(
+    tmp_path: Path, clone: Path
+) -> None:
+    github = FakeGitHub(tmp_path, {"pr create": PULL_REQUEST})
+
+    open_pull_request(clone, github, branch="feat/x")
+
+    (create,) = github.calls("pr create")
+    assert "Launched from the branch `feat/x`" in create[create.index("--body-file") + 1]
+
+
+def test_the_pipeline_trains_a_dry_run_on_its_artifact_and_a_real_run_on_the_pull_request() -> None:
+    pipeline = load(PIPELINE)
+    _, train = job_calling(pipeline, TRAIN)
+    (upload,) = [
+        step
+        for step in steps_using(PIPELINE, "collect", "actions/upload-artifact")
+        if step["with"]["path"] == "data/"
+    ]
+
+    assert train["needs"] == "collect"
+    assert train["with"] == {
+        "release_tag": "${{ needs.collect.outputs.release_tag }}",
+        # Empty in a dry run: the train block then checks out the launching commit.
+        "ref": "${{ needs.collect.outputs.commit }}",
+        "data_artifact": (
+            "${{ inputs.dry_run "
+            "&& format('pipeline-data-{0}', needs.collect.outputs.release_tag) || '' }}"
+        ),
+    }
+    assert pipeline["jobs"]["collect"]["outputs"]["commit"] == (
+        "${{ steps.pull_request.outputs.commit }}"
+    )
+    assert pipeline_step("collect", OPEN)["id"] == "pull_request"
+    assert upload["with"]["name"] == "pipeline-data-${{ steps.version.outputs.release_tag }}"
+
+
+def test_a_real_run_commits_the_documentation_on_top_of_the_trained_commit(
+    tmp_path: Path, clone: Path
+) -> None:
+    open_pull_request(clone, FakeGitHub(tmp_path, {"pr create": PULL_REQUEST}))
+    trained = git_output(clone, "rev-parse", "HEAD")
+    git(clone, "switch", "--quiet", "--detach", trained)  # as the docs job checks it out
+    (clone / "docs" / "report-data" / "v1.6.0").mkdir(parents=True)
+    written = {
+        "README.md",
+        "docs/images/report/b.png",
+        "docs/operations.md",
+        "docs/report-data/v1.6.0/linear-metrics.json",
+        "docs/report.md",
+    }
+    for file in written:
+        (clone / file).write_text("regenerated\n")
+    (clone / "stray.txt").write_text("not documentation\n")
+    output = clone / "metrics" / "docs-output"
+
+    result = run_script(
+        step_script(PIPELINE, "docs", COMMIT_DOCS),
+        clone,
+        **WORKFLOW_ENV,
+        RELEASE_TAG="v1.6.0",
+        GITHUB_OUTPUT=str(output),
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    git(clone, "fetch", "--quiet", "origin")
+    head = git_output(clone, "rev-parse", "origin/pipeline/v1.6.0")
+    outputs = step_outputs(output)
+    assert outputs["commit"] == head
+    assert int(outputs["pushed_at"]) > 0
+    assert git_output(clone, "rev-parse", f"{head}^") == trained
+    assert set(git_output(clone, "diff", "--name-only", trained, head).splitlines()) == written
+
+
+def wait_for_ci(tmp_path: Path, answer: str | None, *, pushed: int) -> tuple[int, str, str]:
+    """The exit code, conclusion and log of the wait, ``pushed`` seconds after the push."""
+    github = FakeGitHub(tmp_path, {"check-runs": answer})
+    output = tmp_path / "output"
+    output.touch()
+    result = run_script(
+        step_script(PIPELINE, "wait-ci", WAIT),
+        tmp_path,
+        **github.env,
+        COMMIT="abc",
+        PUSHED_AT=str(int(time.time()) - pushed),
+        GITHUB_OUTPUT=str(output),
+    )
+    assert f"repos/{REPOSITORY}/commits/abc/check-runs" in github.calls("api")[0][2]
+    return result.returncode, step_outputs(output).get("conclusion", ""), result.stdout
+
+
+@pytest.mark.parametrize(
+    ("answer", "pushed", "code", "conclusion"),
+    [
+        ("completed success", 10, 0, "success"),
+        ("completed failure", 10, 1, "failure"),
+        ("completed cancelled", 10, 1, "cancelled"),
+        ("completed timed_out", 10, 1, "timed-out"),
+        ("completed stale", 10, 1, "cancelled"),
+        ("in_progress null", 1801, 1, "timed-out"),
+        ("", 301, 1, "missing"),
+        (None, 301, 1, "missing"),
+    ],
+)
+def test_the_wait_ends_with_the_conclusion_of_the_ci_check(
+    tmp_path: Path, answer: str | None, pushed: int, code: int, conclusion: str
+) -> None:
+    assert wait_for_ci(tmp_path, answer, pushed=pushed)[:2] == (code, conclusion)
+
+
+@pytest.mark.parametrize(
+    ("answer", "pushed"), [("", 200), ("queued null", 400), ("in_progress null", 1700)]
+)
+def test_the_wait_goes_on_while_the_ci_check_may_still_conclude(
+    tmp_path: Path, answer: str, pushed: int
+) -> None:
+    # The fake `sleep` stops the script with code 9: it was about to poll again.
+    assert wait_for_ci(tmp_path, answer, pushed=pushed)[:2] == (9, "")
+
+
+def test_a_missing_ci_check_points_to_the_token_section_of_the_guide(tmp_path: Path) -> None:
+    _, _, log = wait_for_ci(tmp_path, "", pushed=301)
+
+    assert "::error::" in log
+    assert "PIPELINE_TOKEN" in log and '"The pipeline token"' in log
+
+
+def test_only_a_real_run_that_committed_its_documentation_waits_for_ci() -> None:
+    job = load(PIPELINE)["jobs"]["wait-ci"]
+
+    assert job["if"] == ("${{ !cancelled() && !inputs.dry_run && needs.docs.result == 'success' }}")
+    assert pipeline_step("wait-ci", WAIT)["env"]["COMMIT"] == "${{ needs.docs.outputs.commit }}"
+    # Named `ci`, it would pass for the required check of the launching commit.
+    assert job["name"] != "ci"
+
+
+def test_the_verdict_job_classifies_the_outcome_whatever_failed_before() -> None:
+    job = load(PIPELINE)["jobs"]["verdict"]
+    steps = job["steps"]
+    (index,) = [i for i, step in enumerate(steps) if "so-tagger outcome" in step.get("run", "")]
+
+    assert steps[index]["id"] == "outcome"
+    assert steps[index]["env"] == {
+        "DRY_RUN": "${{ inputs.dry_run }}",
+        "LINEAR_GATE": "${{ needs.train.outputs.linear_gate }}",
+        "TRANSFORMER_GATE": "${{ needs.train.outputs.transformer_gate }}",
+        "CI_CONCLUSION": "${{ needs.wait-ci.outputs.conclusion }}",
+    }
+    # The checkout empties the workspace: it comes before the downloads the command reads.
+    assert steps[0]["uses"].startswith("actions/checkout@")
+    assert all(step["continue-on-error"] is True for step in steps[: index + 1])
+    assert set(job["needs"]) == {"collect", "train", "compare", "docs", "wait-ci"}
+    summary = pipeline_step("summary", "Write the summary")
+    assert "verdict" in load(PIPELINE)["jobs"]["summary"]["needs"]
+    assert summary["env"]["OUTCOME"] == "${{ needs.verdict.outputs.outcome }}"
+    assert summary["env"]["GATES"] == "${{ needs.verdict.outputs.gates }}"
+
+
+@pytest.mark.parametrize(
+    ("dry_run", "ci", "name"),
+    [
+        ("true", "", "passed"),
+        ("false", "success", "passed"),
+        ("false", "failure", "rejected"),
+        ("false", "missing", "error"),
+        ("false", "", "error"),  # the wait never ran: a real run cannot pass without CI
+    ],
+)
+def test_ci_is_part_of_the_outcome_of_a_real_run_only(
+    tmp_path: Path, dry_run: str, ci: str, name: str
+) -> None:
+    write_comparison_artifact(tmp_path, passed=True)
+
+    outputs = classify_outcome(
+        tmp_path, LINEAR_GATE="passed", TRANSFORMER_GATE="passed", DRY_RUN=dry_run, CI_CONCLUSION=ci
+    )
+
+    assert outputs["name"] == name
+
+
+def reject(tmp_path: Path, **evidence: str) -> str:
+    """The comment left on a rejected pull request, once it is labelled."""
+    outputs = classify_outcome(tmp_path, **evidence)
+    assert outputs["name"] == "rejected"
+    github = FakeGitHub(tmp_path)
+    result = run_script(
+        step_script(PIPELINE, "verdict", REJECT),
+        tmp_path,
+        **{**github.env, "GH_TOKEN": "pipeline"},
+        PULL_REQUEST=PULL_REQUEST,
+        OUTCOME=outputs["outcome"],
+        GATES=outputs["gates"],
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    (label,) = github.calls("api --method POST")
+    assert label[4] == f"repos/{REPOSITORY}/issues/7/labels"
+    assert label[-1] == "labels[]=model-rejected"
+    (comment,) = github.calls("pr comment")
+    assert comment[3] == PULL_REQUEST
+    return comment[-1]
+
+
+def test_a_regression_is_explained_on_the_pull_request_with_the_comparison(tmp_path: Path) -> None:
+    write_comparison_artifact(tmp_path, passed=False)
+
+    comment = reject(
+        tmp_path,
+        DRY_RUN="false",
+        LINEAR_GATE="passed",
+        TRANSFORMER_GATE="passed",
+        CI_CONCLUSION="failure",
+    )
+
+    assert comment.startswith("**Outcome: rejected**")
+    assert "- Comparison: The linear Tagger regresses" in comment
+    assert "the quality gates passed and the comparison failed" in comment
+    assert "## The table of the comparison" in comment
+    assert "| Tagger | Verdict | Detail |" not in comment
+    assert f"{RUNS}/99" in comment
+
+
+def test_a_rejection_without_a_comparison_is_explained_with_the_gate_table(tmp_path: Path) -> None:
+    (tmp_path / "gate").mkdir()
+    (tmp_path / "gate" / "linear.txt").write_text("Error: Quality gate failed: 0.1.\n")
+
+    comment = reject(
+        tmp_path,
+        DRY_RUN="false",
+        LINEAR_GATE="failed",
+        TRANSFORMER_GATE="passed",
+        CI_CONCLUSION="success",
+    )
+
+    assert "- Quality gate: the linear Tagger failed." in comment
+    assert "| linear | failed | Quality gate failed: 0.1. |" in comment
+
+
+def test_only_a_rejected_real_run_labels_and_comments_on_its_pull_request() -> None:
+    assert pipeline_step("verdict", REJECT)["if"] == (
+        "${{ !cancelled() && !inputs.dry_run && steps.outcome.outputs.name == 'rejected' }}"
+    )
+
+
+def test_the_summary_of_a_real_run_links_the_pull_request_and_gives_the_ci_conclusion(
+    tmp_path: Path,
+) -> None:
+    write_comparison_artifact(tmp_path, passed=True)
+
+    summary = write_pipeline_summary(
+        tmp_path,
+        DRY_RUN="false",
+        TRANSFORMER_GATE="passed",
+        BRANCH="feat/x",
+        PULL_REQUEST=PULL_REQUEST,
+        CI_CONCLUSION="success",
+    )
+
+    assert "**Outcome: passed**" in summary
+    assert "**Real run**, launched from the branch `feat/x`" in summary
+    assert PULL_REQUEST in summary
+    assert "CI on the pull request: success." in summary
+    assert "ry run" not in summary
+    assert "## The table of the comparison" in summary
+
+
+def test_the_summary_of_a_real_run_says_when_it_opened_no_pull_request(tmp_path: Path) -> None:
+    summary = write_pipeline_summary(tmp_path, DRY_RUN="false", RELEASE_TAG="")
+
+    assert "**Real run**" in summary and "launched from" not in summary
+    assert "No pull request was opened" in summary
+    assert "not waited for" in summary

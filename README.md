@@ -325,6 +325,7 @@ job graph, the quality-gate floors, how to read a failed run and the manual fall
 - **Every change starts from an issue** on the
   [issue tracker](https://github.com/thomas-hinton/stackoverflow-tag-prediction/issues).
 - **Branches** are named `<type>/<issue-number>-<slug>`, e.g. `feat/7-linear-tagger`.
+  Branches `pipeline/vX.Y.Z` are the automated pipeline's own and do not follow this rule.
 - **Commits** and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/)
   (`feat:`, `fix:`, `docs:`, `chore:`, ...).
 - **One pull request per sub-issue**, following the
