@@ -77,7 +77,7 @@ transformer = 0.45   # 0.48998 - 0.03 = 0.45998
 # so a Candidate whose Transformer tagger lands at the low end of that range may be rejected and
 # need a rerun: a larger tolerance would let real regressions of that size through. A negative
 # value forces the Candidate to beat the Production release.
-tolerance = 0.01
+tolerance = -0.5
 
 [collection]
 # `so-tagger collect` grows the raw dataset with StackOverflow Questions from the StackExchange
