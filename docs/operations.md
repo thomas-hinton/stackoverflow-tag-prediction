@@ -926,7 +926,7 @@ flowchart LR
     docs -.-> documentation[("pipeline-docs-vX.Y.Z")]
 ```
 
-*Look at the thick arrows: they are all that a real run writes to the repository, and a dry run has
+*Look at the thick arrows: they are what a real run writes to its pull request. A dry run has
 none of them, so its grown data reaches the train block as an artifact. The Production release is
 read three times: by collect to extend its split, by the train block to check that extension, and
 by compare for its Taggers.*
@@ -956,18 +956,19 @@ by compare for its Taggers.*
    `so-tagger outcome`. In a real run, it also labels and comments on a rejected pull request, and
    fails unless the Candidate passed.
 7. **summary** always runs. It opens with the [outcome of the run](#outcome-of-a-pipeline-run) and
-   its causes, says whether the run was a dry run or a real one, the launching branch when it is not
-   `main`, and, for a real run, the pull request and the conclusion of its CI. Then come the
+   its causes, says whether the run was a dry run or a real one, the launching branch when it is
+   not `main`, and, for a real run, the pull request and the conclusion of its CI. Then come the
    version, the Questions asked for, collected and appended, the raw Questions before and after
-   the collection, each quality-gate verdict, and the comparison with both micro-F1 side by side. When the comparison crashed or never ran, it shows
-   the micro-F1 of each of the Candidate's Taggers that was evaluated, and "not compared" for the
-   Production release.
+   the collection, each quality-gate verdict, and the comparison with both micro-F1 side by side.
+   When the comparison crashed or never ran, it shows the micro-F1 of each of the Candidate's
+   Taggers that was evaluated, and "not compared" for the Production release.
 
 **compare** and **docs** also run when a Tagger failed its quality gate, so that a run gives every
 verdict. They are skipped when a Tagger never reached its gate: a real run then commits no
-documentation, waits for no CI, and stops with an error.
+documentation, waits for no CI and cannot pass.
 
-The run is green only when both gates and the comparison pass and, in a real run, CI too. Its artifacts are kept either way:
+The run is green only when both gates and the comparison pass and, in a real run, CI too. Its
+artifacts are kept either way:
 
 | Artifact | Content |
 | --- | --- |
@@ -1017,8 +1018,8 @@ merge only from main".
 
 GitHub starts no workflow on what the default token pushes, so CI would never run on the
 pipeline's pull request. A real run therefore uses a fine-grained personal access token, stored as
-the `PIPELINE_TOKEN` secret, only to push and delete its branches and to open, label, comment on
-and close pull requests. To create it:
+the `PIPELINE_TOKEN` secret, only to push and delete its branches, to create its labels, and to
+open, label, comment on and close pull requests. To create it:
 
 1. On GitHub, **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
    Generate new token**.
@@ -1043,9 +1044,9 @@ at the top of the pipeline's summary does:
 
 | Outcome | What happened | What to do | Exit code |
 | --- | --- | --- | --- |
-| `passed` | Both quality gates and the comparison passed and, in a real run, CI too. | The Candidate is good to publish. The run stops there: a dry run published nothing, and a real run does not merge yet. Its pull request stays open without a label and the next real run closes it. | 0 |
+| `passed` | Both quality gates and the comparison passed and, in a real run, CI too. | The Candidate is good to publish. The run stops there: a dry run published nothing, and a real run does not merge yet. Its pull request stays open without the `model-rejected` label and the next real run closes it. | 0 |
 | `rejected` | A quality gate, the comparison or CI failed. Every cause is listed. | Read the causes, then decide what to do with the data, the Tagger or the floor. Relaunch as is only when the Transformer tagger alone misses by about its run-to-run noise, up to 0.022 ([ADR 0006](adr/0006-continuous-collection-and-candidate-comparison.md)). If CI is the only cause, the Candidate itself may be good: the cause says whether the gates and the comparison passed. A real run fails and leaves [a rejected pull request](#a-rejected-pull-request). | 3 |
-| `error` | Nothing failed on its merits, but a verdict is missing or unreadable: a job crashed, timed out or was cancelled, or an artifact was lost. It says nothing about the Candidate. | Open the log of the job the cause points to, then launch the pipeline again. A real run fails and leaves its pull request open, without a label or a comment: the next real run closes it. | 4 |
+| `error` | Nothing failed on its merits, but a verdict is missing or unreadable: a job crashed, timed out or was cancelled, or an artifact was lost. It says nothing about the Candidate. | Open the log of the job the cause points to, then launch the pipeline again. A real run fails and leaves its pull request open, without the `model-rejected` label or a comment: the next real run closes it. | 4 |
 
 A rejection that is established wins over missing evidence: a Tagger that failed its gate is
 rejected even when the comparison crashed. The missing evidence is then listed after the causes.

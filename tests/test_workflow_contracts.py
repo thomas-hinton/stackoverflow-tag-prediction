@@ -947,7 +947,8 @@ WORKFLOW_ENV = {
 
 
 class FakeGitHub:
-    """A `gh` on the PATH: the first answer whose key is in the call is printed.
+    """A `gh` on the PATH: the first answer whose key is in the call is printed. The `sleep` next to
+    it exits with code 9, so that a script about to poll again stops there.
 
     An answer of ``None`` makes the call fail, as `gh` does, with the error's body on stdout.
     """
@@ -1048,7 +1049,7 @@ def test_the_pipeline_never_merges_releases_or_deploys_yet() -> None:
 
 
 def test_a_real_run_can_only_merge_when_launched_from_main() -> None:
-    merge = pipeline_step("verdict", "Merge the pull request")
+    merge = pipeline_step("verdict", "Say that merging is not implemented yet")
     stop = pipeline_step("verdict", "Stop before the merge")
 
     passed = "!inputs.dry_run && steps.outcome.outputs.name == 'passed'"
@@ -1072,9 +1073,13 @@ def test_a_real_run_that_is_rejected_or_stops_on_an_error_fails(tmp_path: Path) 
     # Also when the outcome is unknown, because the classification itself crashed.
     assert step["if"] == "${{ !inputs.dry_run && steps.outcome.outputs.name != 'passed' }}"
     for name in ("rejected", "error", ""):
-        result = run_script(step["run"], tmp_path, OUTCOME=name)
+        outcome = f"**Outcome: {name}**\n\n- Why." if name else ""
+        result = run_script(step["run"], tmp_path, NAME=name, OUTCOME=outcome)
         assert result.returncode == 1
-        assert f"::error::Outcome: {name or 'error'}" in result.stdout
+        # The causes are in the annotation, on its only line.
+        annotation = next(line for line in result.stdout.splitlines() if "::error" in line)
+        assert f"Outcome: {name or 'error'}" in annotation
+        assert ("- Why." in annotation) == bool(name)
 
 
 def test_the_secrets_and_the_labels_of_the_pipeline_are_documented() -> None:

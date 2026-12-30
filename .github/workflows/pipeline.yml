@@ -21,8 +21,8 @@ name: Pipeline
 # trains on. The data statistics file (the raw Questions before and after the collection) is
 # another one, which the publish block takes. Each job downloads only what it reads.
 #
-# PIPELINE_TOKEN only pushes, deletes branches, and opens, labels, comments on and closes pull
-# requests: CI does not run on what the default token pushes. Everything else uses the default
+# PIPELINE_TOKEN only pushes and deletes branches, creates the labels, and opens, labels, comments
+# on and closes pull requests: CI does not run on what the default token pushes. Everything else uses the default
 # token (docs/operations.md, "The pipeline token").
 on:
   workflow_dispatch:
@@ -635,9 +635,11 @@ jobs:
       - name: Fail unless the Candidate passed
         if: ${{ !inputs.dry_run && steps.outcome.outputs.name != 'passed' }}
         env:
-          OUTCOME: ${{ steps.outcome.outputs.name }}
+          NAME: ${{ steps.outcome.outputs.name }}
+          OUTCOME: ${{ steps.outcome.outputs.outcome }}
         run: |
-          echo "::error::Outcome: ${OUTCOME:-error}. The causes are at the top of the run's summary."
+          causes=${OUTCOME:-The outcome could not be classified: the log of this job says why.}
+          echo "::error title=Outcome: ${NAME:-error}::${causes//$'\n'/%0A}"
           exit 1
 
       # Permanent: the pull request also carries the changes of the launching branch.
@@ -648,7 +650,8 @@ jobs:
         run: |
           echo "::notice::Launched from $BRANCH: real runs merge only from main. The next real run closes the pull request."
 
-      - name: Merge the pull request
+      # The merge takes the place of this step, under the same condition.
+      - name: Say that merging is not implemented yet
         if: ${{ !inputs.dry_run && steps.outcome.outputs.name == 'passed' && github.ref == 'refs/heads/main' }}
         run: |
           echo "::notice::Candidate passed; merging is not implemented yet. The next real run closes the pull request."
