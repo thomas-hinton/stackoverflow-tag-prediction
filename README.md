@@ -33,7 +33,7 @@ curl -s -X POST http://127.0.0.1:8000/suggest \
 
 <!-- readme-suggest-example:start -->
 ```json
-{"tagger":"linear","version":"v1.3.0","score_cutoff":0.45,"suggestions":[{"tag":"python","score":0.999760417623193},{"tag":"json","score":0.9902810532193043}],"below_cutoff":[{"tag":"xml","score":0.42527367169696006},{"tag":"html","score":0.16023247404925262},{"tag":"iphone","score":0.10238565209620948}]}
+{"tagger":"linear","version":"v1.5.0","score_cutoff":0.45,"suggestions":[{"tag":"python","score":0.999760417623193},{"tag":"json","score":0.9902810532193043}],"below_cutoff":[{"tag":"xml","score":0.42527367169696006},{"tag":"html","score":0.16023247404925262},{"tag":"iphone","score":0.10238565209620948}]}
 ```
 <!-- readme-suggest-example:end -->
 
@@ -45,7 +45,7 @@ to pin one:
 
 <!-- readme-pinned-release:start -->
 ```bash
-SO_TAGGER_IMAGE_TAG=v1.3.0 docker compose up   # pins Release v1.3.0 instead of the latest one
+SO_TAGGER_IMAGE_TAG=v1.5.0 docker compose up   # pins Release v1.5.0 instead of the latest one
 ```
 <!-- readme-pinned-release:end -->
 
@@ -135,7 +135,7 @@ indented:
 === POST /suggest with the linear tagger at its Tuned cut-off: "How do I parse JSON in Python?"
 {
   "tagger": "linear",
-  "version": "v1.3.0",
+  "version": "v1.5.0",
   "score_cutoff": 0.45,
   "suggestions": [
     {
