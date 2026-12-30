@@ -1082,6 +1082,17 @@ def test_a_real_run_that_is_rejected_or_stops_on_an_error_fails(tmp_path: Path) 
         assert ("- Why." in annotation) == bool(name)
 
 
+def test_the_failure_annotation_escapes_the_outcome_as_github_expects(tmp_path: Path) -> None:
+    script = step_script(PIPELINE, "verdict", "Fail unless the Candidate passed")
+    outcome = "**Outcome: rejected**\r\n\n- Tagger 12% below, not %0A."
+
+    result = run_script(script, tmp_path, NAME="rejected", OUTCOME=outcome)
+
+    # A literal % must not read as an escape, so it is escaped first.
+    annotation = next(line for line in result.stdout.splitlines() if "::error" in line)
+    assert annotation.endswith("::**Outcome: rejected**%0D%0A%0A- Tagger 12%25 below, not %250A.")
+
+
 def test_the_secrets_and_the_labels_of_the_pipeline_are_documented() -> None:
     text = (WORKFLOWS / PIPELINE).read_text(encoding="utf-8")
     guide = section(OPERATIONS.read_text(encoding="utf-8"), "Training and releasing")

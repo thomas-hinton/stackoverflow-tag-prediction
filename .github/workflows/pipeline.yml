@@ -639,7 +639,11 @@ jobs:
           OUTCOME: ${{ steps.outcome.outputs.outcome }}
         run: |
           causes=${OUTCOME:-The outcome could not be classified: the log of this job says why.}
-          echo "::error title=Outcome: ${NAME:-error}::${causes//$'\n'/%0A}"
+          # Escaped as GitHub reads a workflow command: % first, so no literal % reads as an escape.
+          causes=${causes//%/%25}
+          causes=${causes//$'\r'/%0D}
+          causes=${causes//$'\n'/%0A}
+          echo "::error title=Outcome: ${NAME:-error}::$causes"
           exit 1
 
       # Permanent: the pull request also carries the changes of the launching branch.
