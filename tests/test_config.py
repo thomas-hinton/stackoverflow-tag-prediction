@@ -93,7 +93,7 @@ def test_a_configuration_without_quality_gate_floors_is_rejected(tmp_path: Path)
 
 
 def test_project_config_holds_the_comparison_tolerance() -> None:
-    assert load_config(CONFIG_PATH).comparison.tolerance == 0.01
+    assert load_config(CONFIG_PATH).comparison.tolerance == 0.05
 
 
 @pytest.mark.parametrize(
@@ -107,9 +107,9 @@ def test_invalid_comparison_tolerances_are_rejected(
     tmp_path: Path, replacement: str, message: str
 ) -> None:
     text = CONFIG_PATH.read_text(encoding="utf-8")
-    assert "tolerance = 0.01" in text
+    assert "tolerance = 0.05" in text
     path = tmp_path / "config.toml"
-    path.write_text(text.replace("tolerance = 0.01", replacement), encoding="utf-8")
+    path.write_text(text.replace("tolerance = 0.05", replacement), encoding="utf-8")
 
     with pytest.raises(ConfigError, match=message):
         load_config(path)
