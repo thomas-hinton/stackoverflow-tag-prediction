@@ -700,8 +700,16 @@ def release_notes_command(
     with _user_errors():
         floors = load_config(config).quality_gate.min_test_micro_f1
         reports = [read_metrics_file(path) for path in metrics]
-        compared = None if comparison is None else _read_comparison_file(comparison)
-        stats = None if data_stats is None else _read_data_stats_file(data_stats)
+        compared = (
+            None
+            if comparison is None
+            else _read_json_object(comparison, "comparison file", "compare")
+        )
+        stats = (
+            None
+            if data_stats is None
+            else _read_json_object(data_stats, "data statistics file", "collect --data-stats")
+        )
         notes = release_notes(
             reports,
             run_url,
@@ -717,30 +725,19 @@ def release_notes_command(
     typer.echo(notes, nl=False)
 
 
-def _read_comparison_file(path: Path) -> dict[str, Any]:
+def _read_json_object(path: Path, what: str, command: str) -> dict[str, Any]:
+    """The JSON object in ``path``, a ``what`` written by ``command``, or a ``ReleaseError``."""
     try:
-        report = json.loads(path.read_text(encoding="utf-8"))
+        content = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as error:
-        raise ReleaseError(f"No comparison file at {path}: run `compare` first.") from error
+        raise ReleaseError(f"No {what} at {path}: run `{command}` first.") from error
+    except (OSError, UnicodeDecodeError) as error:
+        raise ReleaseError(f"Cannot read the {what} {path}: {error}.") from error
     except json.JSONDecodeError as error:
-        raise ReleaseError(f"{path} is not a comparison file: {error}.") from error
-    if not isinstance(report, dict):
-        raise ReleaseError(f"{path} is not a comparison file: it is not a JSON object.")
-    return report
-
-
-def _read_data_stats_file(path: Path) -> dict[str, Any]:
-    try:
-        stats = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError as error:
-        raise ReleaseError(
-            f"No data statistics file at {path}: run `collect --data-stats` first."
-        ) from error
-    except json.JSONDecodeError as error:
-        raise ReleaseError(f"{path} is not a data statistics file: {error}.") from error
-    if not isinstance(stats, dict):
-        raise ReleaseError(f"{path} is not a data statistics file: it is not a JSON object.")
-    return stats
+        raise ReleaseError(f"{path} is not a {what}: {error}.") from error
+    if not isinstance(content, dict):
+        raise ReleaseError(f"{path} is not a {what}: it is not a JSON object.")
+    return content
 
 
 @app.command("report-tables")

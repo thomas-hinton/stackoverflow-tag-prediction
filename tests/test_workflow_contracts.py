@@ -695,7 +695,11 @@ def test_the_pipeline_checks_the_caps_and_the_version_before_collecting() -> Non
 def test_the_pipeline_trains_on_its_uncommitted_data_through_the_train_block() -> None:
     pipeline = load(PIPELINE)
     _, train = job_calling(pipeline, TRAIN)
-    upload, *_ = steps_using(PIPELINE, "collect", "actions/upload-artifact")
+    (upload,) = [
+        step
+        for step in steps_using(PIPELINE, "collect", "actions/upload-artifact")
+        if step["with"]["path"] == "data/"
+    ]
     tag = "${{ needs.collect.outputs.release_tag }}"
 
     assert train["needs"] == "collect"

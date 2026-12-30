@@ -152,8 +152,8 @@ def release_notes(
     ``comparison`` (a comparison file written by ``compare``: the data before and after, and
     each Tagger against the Production release), ``data_stats`` (a data statistics file written
     by ``collect``: the raw Questions before and after, a row of the data section, so it needs
-    ``comparison``), ``repository`` with ``release_tag`` (the
-    images CD publishes) and ``demo_url``. Without a comparison file, the notes are those of a
+    ``comparison``), ``repository`` with ``release_tag`` (the images CD publishes) and
+    ``demo_url``. Without a comparison file, the notes are those of a
     Release launched by hand from CT.
 
     ``template`` replaces the versioned template.
@@ -290,13 +290,13 @@ _COMPARISON_NAMES = (
 
 def _raw_questions_row(
     data_stats: Mapping[str, Any] | None, comparison: Mapping[str, Any] | None
-) -> list[str]:
+) -> str | None:
     """The data section's row of raw Questions, from a data statistics file written by `collect`.
 
     The raw dataset before the collection is the Production release's.
     """
     if data_stats is None:
-        return []
+        return None
     if comparison is None:
         raise ReleaseError(
             "--data-stats needs --comparison: the raw Questions are a row of the data section, "
@@ -316,11 +316,11 @@ def _raw_questions_row(
                 f"{count!r}, not a number of Questions."
             )
         counts.append(str(count))
-    return [markdown_row("Questions in the raw dataset", counts)]
+    return markdown_row("Questions in the raw dataset", counts)
 
 
 def _comparison_values(
-    comparison: Mapping[str, Any] | None, kinds: Sequence[str], extra_data_rows: Sequence[str]
+    comparison: Mapping[str, Any] | None, kinds: Sequence[str], raw_questions_row: str | None
 ) -> dict[str, str | None]:
     """What the data and comparison sections say, from a comparison file written by `compare`."""
     if comparison is None:
@@ -341,7 +341,7 @@ def _comparison_values(
         production_version = str(production["version"])
         production_label = f"Production release ({production_version})"
         data_rows = [
-            *extra_data_rows,
+            *([] if raw_questions_row is None else [raw_questions_row]),
             markdown_row(
                 "Questions trained and tuned on",
                 [str(production["n_questions"]), str(candidate["n_questions"])],

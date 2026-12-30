@@ -920,9 +920,9 @@ check that extension, and by compare for its Taggers.*
    `1.3.0`; PATCH and MAJOR versions stay manual, through CT), then runs `collect`, which also
    writes the [data statistics file](metrics.md#data-statistics-file-schema_version-1) (the raw
    Questions before and after the collection), counts the Questions of the grown raw dataset with
-   `so-tagger raw-questions`, and runs `prepare` and `split --previous-split`. It needs a published Release: with none, there is nothing to
-   compare a Candidate with, and the first one comes from CT. The
-   [StackExchange key](#the-stackexchange-key) is optional.
+   `so-tagger raw-questions`, and runs `prepare` and `split --previous-split`. It needs a
+   published Release: with none, there is nothing to compare a Candidate with, and the first one
+   comes from CT. The [StackExchange key](#the-stackexchange-key) is optional.
 2. **train** calls the CT train block on that data.
 3. **compare** runs [`so-tagger compare`](#comparing-a-candidate-with-the-production-release)
    against the Taggers of the Production release, and fails when one of the Candidate's is worse.

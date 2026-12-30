@@ -368,20 +368,26 @@ def write_data_stats(tmp_path: Path, **changes: object) -> Path:
     [
         (None, "No data statistics file at"),
         ("{not json", "is not a data statistics file"),
+        (b"\xff\xfe", "Cannot read the data statistics file"),
         ("[1, 2]", "is not a data statistics file: it is not a JSON object"),
         ({"schema_version": 2}, "has schema_version 2, not 1"),
         ({"raw_questions_before": "many"}, "lacks what the Release notes need"),
     ],
-    ids=["missing", "not-json", "not-an-object", "wrong-schema-version", "bad-count"],
+    ids=["missing", "not-json", "unreadable", "not-an-object", "wrong-schema-version", "bad-count"],
 )
 def test_an_unusable_data_statistics_file_fails_clearly_and_writes_no_notes(
-    content: str | dict[str, object] | None, message: str, fixture_config: Path, tmp_path: Path
+    content: str | bytes | dict[str, object] | None,
+    message: str,
+    fixture_config: Path,
+    tmp_path: Path,
 ) -> None:
     if isinstance(content, dict):
         path = write_data_stats(tmp_path, **content)
     else:
         path = tmp_path / "data-stats.json"
-        if content is not None:
+        if isinstance(content, bytes):
+            path.write_bytes(content)
+        elif content is not None:
             path.write_text(content, encoding="utf-8")
 
     result = render_notes(
