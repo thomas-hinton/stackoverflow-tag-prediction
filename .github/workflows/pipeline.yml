@@ -284,9 +284,28 @@ jobs:
     needs: [collect, train, compare, docs]
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
-      # A failed or slow download still leaves the summary.
+      # The outcome is worth a checkout, but no failed or slow step may cost the summary itself:
+      # each one before the last is allowed to fail. The checkout comes first, since it empties
+      # the workspace.
+      - uses: actions/checkout@v7
+        continue-on-error: true
+        timeout-minutes: 3
+
+      - name: Install uv
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        continue-on-error: true
+        timeout-minutes: 3
+        run: uv sync --frozen
+
       - name: Download the gate verdicts
         if: ${{ needs.collect.outputs.release_tag != '' }}
         continue-on-error: true
@@ -305,6 +324,21 @@ jobs:
           name: pipeline-comparison-${{ needs.collect.outputs.release_tag }}
           path: comparison
 
+      # The outcome and its causes, for the summary. Without --ci: a dry run has no pull request. A
+      # rejection or an error does not fail this step: the other jobs decide the run's colour.
+      - name: Classify the outcome
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          LINEAR_GATE: ${{ needs.train.outputs.linear_gate }}
+          TRANSFORMER_GATE: ${{ needs.train.outputs.transformer_gate }}
+        run: |
+          code=0
+          uv run so-tagger outcome --linear-gate "$LINEAR_GATE" \
+            --transformer-gate "$TRANSFORMER_GATE" --comparison comparison/comparison.json \
+            --markdown outcome.md || code=$?
+          echo "so-tagger outcome exited with code $code."
+
       - name: Write the summary
         env:
           RELEASE_TAG: ${{ needs.collect.outputs.release_tag }}
@@ -315,14 +349,26 @@ jobs:
           LINEAR_GATE: ${{ needs.train.outputs.linear_gate }}
           TRANSFORMER_GATE: ${{ needs.train.outputs.transformer_gate }}
         run: |
+          # What the previous step wrote: the outcome, then its causes.
+          show_outcome() {
+            echo
+            if [ -s outcome.md ]; then
+              cat outcome.md
+            else
+              echo "**Outcome: error**"
+              echo
+              echo "- The outcome could not be classified: the log of the summary job says why."
+            fi
+            echo
+          }
           {
             if [ -z "$RELEASE_TAG" ]; then
               echo "# Pipeline"
-              echo
+              show_outcome
               echo "**The run stopped before collecting**: the log of the collect job says why."
             else
               echo "# Pipeline: Candidate $RELEASE_TAG"
-              echo
+              show_outcome
               echo "Next version after the Production release $PRODUCTION."
               echo
               echo "## Collection"
@@ -351,7 +397,19 @@ jobs:
               if [ -s comparison/comparison.md ]; then
                 cat comparison/comparison.md
               else
-                echo "**No comparison** with the Production release: a job failed before it."
+                echo "## Test micro-F1"
+                echo
+                echo "**No comparison** with the Production release: it crashed or never ran."
+                echo
+                echo "| Tagger | Candidate ($RELEASE_TAG) | Production release ($PRODUCTION) |"
+                echo "| --- | ---: | ---: |"
+                for kind in linear transformer; do
+                  # From the Metrics file of the verdict artifact; absent when the Tagger was
+                  # never evaluated.
+                  micro_f1=$(python3 -c 'import json, sys; print(format(json.load(open(sys.argv[1]))["metrics"]["micro_f1"], ".4f"))' \
+                    "metrics/$kind-test.json" 2> /dev/null) || micro_f1="not evaluated"
+                  echo "| ${kind^} tagger | $micro_f1 | not compared |"
+                done
               fi
             fi
             echo

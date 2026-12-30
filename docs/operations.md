@@ -929,9 +929,12 @@ check that extension, and by compare for its Taggers.*
 4. **docs** regenerates the [generated blocks](development.md#generated-documentation-blocks) for
    the computed version, quoting the size of the grown raw dataset (`--raw-questions`). It comes
    after the training because those blocks quote the Candidate's metrics.
-5. **summary** always runs: the version, the Questions asked for, collected and appended, the
-   raw Questions before and after the collection, each quality-gate verdict, and the comparison
-   with both micro-F1 side by side.
+5. **summary** always runs. It opens with the [outcome of the run](#outcome-of-a-pipeline-run) and
+   its causes, from `so-tagger outcome`, followed by the version, the Questions asked for, collected and
+   appended, the raw Questions before and after the collection, each quality-gate verdict, and the
+   comparison with both micro-F1 side by side. When the comparison crashed or never ran, it shows
+   the micro-F1 of each of the Candidate's Taggers that was evaluated, and "not compared" for the
+   Production release.
 
 **compare** and **docs** also run when a Tagger failed its quality gate, so that a run gives every
 verdict. They are skipped when a Tagger never reached its gate.
@@ -951,7 +954,46 @@ code, not the grown data. The pipeline holds the `ct` concurrency group, so a pi
 CT run never overlap: the later one waits. GitHub keeps a single run waiting per group: launching a
 third one cancels the one that was waiting, never the one in progress.
 
+### Outcome of a pipeline run
+
+A red run does not say whether the Candidate is bad or the infrastructure failed: `so-tagger
+compare`, for one, exits with code 1 both when a Tagger regresses and when it crashes. The outcome
+at the top of the pipeline's summary does:
+
+| Outcome | What happened | What to do | Exit code |
+| --- | --- | --- | --- |
+| `passed` | Both quality gates and the comparison passed. | The Candidate is good to publish. A dry run stops there. | 0 |
+| `rejected` | A quality gate, the comparison or CI failed. Every cause is listed. | Do not relaunch as is: decide what to do with the data, the Tagger or the floor. If CI is the only cause, the Candidate itself may be good: the cause says whether the gates and the comparison passed. | 3 |
+| `error` | Nothing failed on its merits, but a verdict is missing or unreadable: a job crashed, timed out or was cancelled, or an artifact was lost. It says nothing about the Candidate. | Open the log of the job the cause points to, then launch the pipeline again. | 2 |
+
+A rejection that is established wins over missing evidence: a Tagger that failed its gate is
+rejected even when the comparison crashed. The missing evidence is then listed after the causes.
+
+To run the command locally, give it the gate verdicts of the run's summary and the comparison file
+of its `pipeline-comparison-vX.Y.Z` artifact:
+
+```bash
+gh run download RUN_ID --name pipeline-comparison-vX.Y.Z --dir comparison
+uv run so-tagger outcome --linear-gate passed --transformer-gate failed \
+  --comparison comparison/comparison.json
+```
+
+```text
+rejected
+Quality gate: the transformer Tagger failed.
+```
+
+The first line is the outcome, for scripts; the causes follow, one per line. `--markdown FILE` also
+writes both as Markdown. `--ci` adds the conclusion of a pull request's `ci` check (`success`,
+`failure`, `cancelled`, `timed-out` or `missing`); without it, CI is not part of the verdict, as in
+a dry run. A script must treat any exit code other than 0 and 3 as an error: a crash of the command
+itself exits with code 1, never with the code of a rejection.
+
 ### Reading a failed run
+
+For a pipeline run, read the [outcome](#outcome-of-a-pipeline-run) at the top of the summary
+first: `rejected` is a verdict to act on, `error` an infrastructure failure to relaunch. The rest
+of this section explains the causes, for CT and pipeline runs alike.
 
 Open the run's **summary**. Its table has one row per Tagger:
 
@@ -968,7 +1010,7 @@ Open the run's **summary**. Its table has one row per Tagger:
 - `The transformer Tagger has no verdict artifact transformer-verdict-vX.Y.Z: its verdict cannot
   be read.` on the **results** job means the verdict of a requested Tagger is unknown: an
   infrastructure failure (the upload or the download of the artifact failed), not a rejected
-  Candidate. Check the upload steps of that Tagger's training job, then run CT again.
+  Candidate. Check the upload steps of that Tagger's training job, then launch the run again.
 
 Whatever the outcome, each training job uploads what it produced as two workflow artifacts:
 `<kind>-tagger-vX.Y.Z` (the packaged Tagger, its metrics file and the gate result), which the
