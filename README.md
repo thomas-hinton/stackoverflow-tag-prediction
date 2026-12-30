@@ -286,11 +286,13 @@ gh run watch
 
 The [pipeline workflow](.github/workflows/pipeline.yml) goes further back: it collects new
 Questions, trains a Candidate on the grown dataset and compares it with the Production release.
-For now it only runs dry, publishing nothing
+By default it runs dry and writes nothing to the repository; a real run opens a pull request with
+the grown data and stops at the verdict, without merging it yet
 ([operations](docs/operations.md#the-automated-pipeline)):
 
 ```bash
-gh workflow run pipeline.yml -f n_questions=200
+gh workflow run pipeline.yml -f n_questions=200                    # dry run
+gh workflow run pipeline.yml -f n_questions=200 -f dry_run=false   # real run
 ```
 
 A training run takes about 35 minutes, most of it the Transformer tagger's fine-tuning. The inputs, the
@@ -325,6 +327,8 @@ job graph, the quality-gate floors, how to read a failed run and the manual fall
 - **Every change starts from an issue** on the
   [issue tracker](https://github.com/thomas-hinton/stackoverflow-tag-prediction/issues).
 - **Branches** are named `<type>/<issue-number>-<slug>`, e.g. `feat/7-linear-tagger`.
+  Branches `pipeline/vX.Y.Z` are the automated pipeline's own and do not follow this rule;
+  their pull requests come from a run, not from an issue.
 - **Commits** and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/)
   (`feat:`, `fix:`, `docs:`, `chore:`, ...).
 - **One pull request per sub-issue**, following the

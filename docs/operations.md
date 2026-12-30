@@ -878,28 +878,43 @@ absorbs.
 ### The automated pipeline
 
 The [pipeline workflow](../.github/workflows/pipeline.yml) chains everything above, from a number
-of Questions to collect to the verdict on the Candidate trained on the grown dataset. Only its
-**dry run** exists for now: it pushes nothing, opens no pull request, creates no tag or Release
-and deploys nothing. Launch it from **Actions → Pipeline → Run workflow**, or:
+of Questions to collect to the verdict on the Candidate trained on the grown dataset. It has two
+modes:
+
+- the **dry run** writes nothing to the repository: everything it makes is left in the run's
+  artifacts;
+- the **real run** opens a pull request with the grown data, trains the Candidate on it, commits
+  the regenerated documentation, waits for CI, and rejects the pull request when the Candidate or
+  CI fails. It stops at that verdict: nothing is merged, released or deployed yet, even when the
+  Candidate passed.
+
+Launch it from **Actions → Pipeline → Run workflow**, or:
 
 ```bash
-gh workflow run pipeline.yml                      # default_questions (1,000) more Questions
-gh workflow run pipeline.yml -f n_questions=200   # a given number
+gh workflow run pipeline.yml                      # dry run, default_questions (1,000) more Questions
+gh workflow run pipeline.yml -f n_questions=200   # dry run, a given number
+gh workflow run pipeline.yml -f dry_run=false     # real run; needs the PIPELINE_TOKEN secret
 ```
 
 | Input | Meaning |
 | --- | --- |
 | `n_questions` | Questions to collect; empty for `default_questions` of `config.toml`. A number above a cap of `[collection]` is refused before anything else. |
-| `dry_run` | Default `true`, the only supported value: a launch with `false` fails at once. |
+| `dry_run` | Default `true`; uncheck it for a real run. CT's `dry_run` defaults to `false`: here, writing to the repository must be an explicit choice. |
 
 ```mermaid
 flowchart LR
     dispatch(["workflow_dispatch<br/>n_questions, dry_run"]) --> collect["collect<br/>caps, next version,<br/>collect, prepare, split"]
+    collect ==>|"real run:<br/>first commit"| pr[["pull request<br/>pipeline/vX.Y.Z"]]
     collect --> train["train block (ct-train.yml)<br/>check the split, train,<br/>evaluate, package, gate"]
     train --> compare["compare<br/>Candidate against the<br/>Production release"]
     train --> docs["docs<br/>so-tagger docs with the<br/>Candidate's metrics"]
-    compare --> summary["summary"]
-    docs --> summary
+    docs ==>|"real run:<br/>second commit"| pr
+    docs -->|real run| wait["wait-ci<br/>the ci check of<br/>the second commit"]
+    compare --> verdict["verdict<br/>passed, rejected<br/>or error"]
+    docs --> verdict
+    wait --> verdict
+    verdict ==>|"rejected real run:<br/>label and comment"| pr
+    verdict --> summary["summary"]
     collect -.-> data[("pipeline-data-vX.Y.Z")]
     collect -.-> stats[("pipeline-data-stats-vX.Y.Z")]
     data -.-> train
@@ -911,9 +926,10 @@ flowchart LR
     docs -.-> documentation[("pipeline-docs-vX.Y.Z")]
 ```
 
-*Look at the dashed arrows: nothing is committed, so the grown data travels as an artifact, and
-the Production release is read three times: by collect to extend its split, by the train block to
-check that extension, and by compare for its Taggers.*
+*Look at the thick arrows: they are what a real run writes to its pull request. A dry run has
+none of them, so its grown data reaches the train block as an artifact. The Production release is
+read three times: by collect to extend its split, by the train block to check that extension, and
+by compare for its Taggers.*
 
 1. **collect** checks the inputs and both caps (`so-tagger collect --check-only`), computes the
    version with `so-tagger next-version` (a MINOR bump of the Production release: `v1.2.0` gives
@@ -922,37 +938,103 @@ check that extension, and by compare for its Taggers.*
    Questions before and after the collection), counts the Questions of the grown raw dataset with
    `so-tagger raw-questions`, and runs `prepare` and `split --previous-split`. It needs a
    published Release: with none, there is nothing to compare a Candidate with, and the first one
-   comes from CT. The [StackExchange key](#the-stackexchange-key) is optional.
-2. **train** calls the CT train block on that data.
+   comes from CT. The [StackExchange key](#the-stackexchange-key) is optional. A real run also makes
+   its [start checks](#start-checks-of-a-real-run) before collecting, and opens its
+   [pull request](#the-pull-request-of-a-real-run) at the end of the job.
+2. **train** calls the CT train block: on that data in a dry run, on the head commit of the pull
+   request in a real run. The Candidate is trained once.
 3. **compare** runs [`so-tagger compare`](#comparing-a-candidate-with-the-production-release)
    against the Taggers of the Production release, and fails when one of the Candidate's is worse.
 4. **docs** regenerates the [generated blocks](development.md#generated-documentation-blocks) for
    the computed version, quoting the size of the grown raw dataset (`--raw-questions`). It comes
-   after the training because those blocks quote the Candidate's metrics.
-5. **summary** always runs. It opens with the [outcome of the run](#outcome-of-a-pipeline-run) and
-   its causes, from `so-tagger outcome`, followed by the version, the Questions asked for, collected and
-   appended, the raw Questions before and after the collection, each quality-gate verdict, and the
-   comparison with both micro-F1 side by side. When the comparison crashed or never ran, it shows
-   the micro-F1 of each of the Candidate's Taggers that was evaluated, and "not compared" for the
-   Production release.
+   after the training because those blocks quote the Candidate's metrics. A real run commits the
+   result to the pull request, whatever the gates and the comparison say.
+5. **wait-ci** (real run only) waits for the `ci` check of that second commit, at most 30 minutes
+   after its push. A check that has not appeared after 5 minutes is `missing`. The CI of the first
+   commit does not count, even when the second push cancels it.
+6. **verdict** always runs. It classifies the [outcome of the run](#outcome-of-a-pipeline-run) with
+   `so-tagger outcome`. In a real run, it also labels and comments on a rejected pull request, and
+   fails unless the Candidate passed.
+7. **summary** always runs. It opens with the [outcome of the run](#outcome-of-a-pipeline-run) and
+   its causes, says whether the run was a dry run or a real one, the launching branch when it is
+   not `main`, and, for a real run, the pull request and the conclusion of its CI. Then come the
+   version, the Questions asked for, collected and appended, the raw Questions before and after
+   the collection, each quality-gate verdict, and the comparison with both micro-F1 side by side.
+   When the comparison crashed or never ran, it shows the micro-F1 of each of the Candidate's
+   Taggers that was evaluated, and "not compared" for the Production release.
 
 **compare** and **docs** also run when a Tagger failed its quality gate, so that a run gives every
-verdict. They are skipped when a Tagger never reached its gate.
+verdict. They are skipped when a Tagger never reached its gate: a real run then commits no
+documentation, waits for no CI and cannot pass.
 
-The run is green only when both gates and the comparison pass. Its artifacts are kept either way:
+The run is green only when both gates and the comparison pass and, in a real run, CI too. Its
+artifacts are kept either way:
 
 | Artifact | Content |
 | --- | --- |
 | `pipeline-data-vX.Y.Z` | The content of `data/`: the grown raw dataset, the prepared data and the split. |
-| `pipeline-data-stats-vX.Y.Z` | `data-stats.json`, the [data statistics file](metrics.md#data-statistics-file-schema_version-1). The real run will pass it to the publish block as `data_stats_artifact`. |
+| `pipeline-data-stats-vX.Y.Z` | `data-stats.json`, the [data statistics file](metrics.md#data-statistics-file-schema_version-1). The publish block takes it as `data_stats_artifact`. |
 | `<kind>-tagger-vX.Y.Z`, `<kind>-verdict-vX.Y.Z` | The Candidate's Taggers, metrics files and gate results, as in a CT run. |
 | `pipeline-comparison-vX.Y.Z` | `comparison.json` and `comparison.md`. |
 | `pipeline-docs-vX.Y.Z` | The README, the report with its charts and metrics files, and this guide, regenerated. |
 
 The commit recorded in a dry run's metrics files is the one the run was launched on: it holds the
-code, not the grown data. The pipeline holds the `ct` concurrency group, so a pipeline run and a
+code, not the grown data. A real run's is the first commit of its pull request, which holds both.
+The pipeline holds the `ct` concurrency group, so a pipeline run and a
 CT run never overlap: the later one waits. GitHub keeps a single run waiting per group: launching a
 third one cancels the one that was waiting, never the one in progress.
+
+### Start checks of a real run
+
+Before collecting anything, a real run:
+
+1. fails when the `PIPELINE_TOKEN` secret is not set ([the pipeline token](#the-pipeline-token));
+2. refuses to start while an open pull request is labelled `model-rejected`, and links it: it would
+   collect the same Questions again ([a rejected pull request](#a-rejected-pull-request)). A dry
+   run still starts, since it writes nothing;
+3. closes every other open pull request labelled `pipeline`, with a comment linking the run that
+   left it and the one that replaces it, and deletes its `pipeline/` branch. The `ct` concurrency
+   group keeps any other pipeline run out, so such a pull request is always a leftover;
+4. deletes a leftover branch `pipeline/vX.Y.Z` of the version it computed, when no pull request is
+   open on it.
+
+### The pull request of a real run
+
+A real run creates the branch `pipeline/vX.Y.Z` from the commit it was launched on and opens a pull
+request against `main`, labelled `pipeline`, titled for example `chore(data): add 1,000 Questions
+for v1.6.0`. The run creates both labels, `pipeline` and `model-rejected`, when they do not exist.
+Do not put the `pipeline` label on your own pull requests: the next real run would close them.
+
+1. The first commit holds the raw dataset and the split. The Candidate is trained on it.
+   `data/prepared/` is not committed: git ignores it, and `so-tagger prepare` makes it again.
+2. The second holds the regenerated documentation, with the Candidate's metrics.
+
+A real run can be launched from any branch, to try a change of the pipeline itself, but **only a run
+launched from `main` may ever merge**. Launched from another branch, its pull request also carries
+that branch's changes, and says so; a Candidate that passes stops there with the notice "real runs
+merge only from main".
+
+### The pipeline token
+
+GitHub starts no workflow on what the default token pushes, so CI would never run on the
+pipeline's pull request. A real run therefore uses a fine-grained personal access token, stored as
+the `PIPELINE_TOKEN` secret, only to push and delete its branches, to create its labels, and to
+open, label, comment on and close pull requests. To create it:
+
+1. On GitHub, **Settings → Developer settings → Personal access tokens → Fine-grained tokens →
+   Generate new token**.
+2. **Repository access**: *Only select repositories*, this one alone.
+3. **Repository permissions**, all *Read and write*: **Contents** (push the branch), **Issues**
+   (labels and comments go through the issues API), **Pull requests**, and **Workflows** (a branch
+   that changes a workflow file cannot be pushed without it).
+4. Choose an expiration date and note it: the token stops working that day.
+5. Store it: **Settings → Secrets and variables → Actions → New repository secret**, or
+   `gh secret set PIPELINE_TOKEN`.
+
+To renew it, open the token on the same page, click **Regenerate token**, and store the new value
+under the same name. An expired or misconfigured token shows up as a failed **Close what earlier
+runs left open**, **Open the pull request** or **Commit the documentation to the pull request**
+step, or as a `ci` check that never appears.
 
 ### Outcome of a pipeline run
 
@@ -962,14 +1044,14 @@ at the top of the pipeline's summary does:
 
 | Outcome | What happened | What to do | Exit code |
 | --- | --- | --- | --- |
-| `passed` | Both quality gates and the comparison passed. | The Candidate is good to publish. A dry run stops there. | 0 |
-| `rejected` | A quality gate, the comparison or CI failed. Every cause is listed. | Read the causes, then decide what to do with the data, the Tagger or the floor. Relaunch as is only when the Transformer tagger alone misses by about its run-to-run noise, up to 0.022 ([ADR 0006](adr/0006-continuous-collection-and-candidate-comparison.md)). If CI is the only cause, the Candidate itself may be good: the cause says whether the gates and the comparison passed. | 3 |
-| `error` | Nothing failed on its merits, but a verdict is missing or unreadable: a job crashed, timed out or was cancelled, or an artifact was lost. It says nothing about the Candidate. | Open the log of the job the cause points to, then launch the pipeline again. | 4 |
+| `passed` | Both quality gates and the comparison passed and, in a real run, CI too. | The Candidate is good to publish. The run stops there: a dry run published nothing, and a real run does not merge yet. Its pull request stays open without the `model-rejected` label and the next real run closes it. | 0 |
+| `rejected` | A quality gate, the comparison or CI failed. Every cause is listed. | Read the causes, then decide what to do with the data, the Tagger or the floor. Relaunch as is only when the Transformer tagger alone misses by about its run-to-run noise, up to 0.022 ([ADR 0006](adr/0006-continuous-collection-and-candidate-comparison.md)). If CI is the only cause, the Candidate itself may be good: the cause says whether the gates and the comparison passed. A real run fails and leaves [a rejected pull request](#a-rejected-pull-request). | 3 |
+| `error` | Nothing failed on its merits, but a verdict is missing or unreadable: a job crashed, timed out or was cancelled, or an artifact was lost. It says nothing about the Candidate. | Open the log of the job the cause points to, then launch the pipeline again. A real run fails and leaves its pull request open, without the `model-rejected` label or a comment: the next real run closes it. | 4 |
 
 A rejection that is established wins over missing evidence: a Tagger that failed its gate is
 rejected even when the comparison crashed. The missing evidence is then listed after the causes.
-The outcome judges the Candidate, not every job: a run can be `passed` and still red because the
-**docs** job failed.
+The outcome judges the Candidate, not every job: a dry run can be `passed` and still red
+because the **docs** job failed. In a real run that is an `error`, since CI had nothing to check.
 
 To run the command locally, give it the gate verdicts of the run's summary and the comparison file
 of its `pipeline-comparison-vX.Y.Z` artifact:
@@ -991,6 +1073,20 @@ writes both as Markdown. `--ci` adds the conclusion of a pull request's `ci` che
 a dry run. A script must treat any exit code other than 0 and 3 as an error: a crash of the command
 itself exits with code 1 and a bad call, such as an unknown `--ci` conclusion, with code 2, never
 with the code of an outcome.
+
+### A rejected pull request
+
+The pull request of a rejected real run stays open with the `model-rejected` label and a comment:
+every cause, the comparison table (or the quality-gate table when nothing was compared), and a link
+to the run. Its second commit shows what the documentation of the Release would have looked like.
+No real run starts while it is open. Either:
+
+- **drop the batch**: close the pull request. The next real run collects the same Questions again
+  from the data on `main`, so change something first (a larger `n_questions`, for example);
+- **fix the cause**, in the Tagger, the configuration or the code, in a pull request of its own;
+  once it is on `main`, close the rejected one and launch the pipeline again.
+
+The next real run of that version deletes the branch of the closed pull request.
 
 ### Reading a failed run
 
