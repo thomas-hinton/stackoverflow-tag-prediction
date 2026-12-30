@@ -9,7 +9,9 @@ name: Pipeline
 #                                     └── docs ─────┘
 #
 # The grown data is not committed: `collect` uploads data/ as an artifact, which the train block
-# trains on. Each job downloads only what it reads.
+# trains on, and the data statistics file (the raw Questions before and after the collection) as
+# another one, which the real run will hand to the publish block. Each job downloads only what it
+# reads.
 on:
   workflow_dispatch:
     inputs:
@@ -42,9 +44,12 @@ jobs:
       production: ${{ steps.version.outputs.production }}
       collection: ${{ steps.collection.outputs.report }}
       raw_questions: ${{ steps.collection.outputs.raw_questions }}
+      raw_questions_before: ${{ steps.collection.outputs.raw_questions_before }}
+      raw_questions_after: ${{ steps.collection.outputs.raw_questions_after }}
     env:
       GH_TOKEN: ${{ github.token }}
       N_QUESTIONS: ${{ inputs.n_questions }}
+      DATA_STATS: metrics/data-stats.json
     steps:
       - name: Refuse a real run
         env:
@@ -96,7 +101,7 @@ jobs:
         run: |
           count=()
           if [ -n "$N_QUESTIONS" ]; then count=(--count "$N_QUESTIONS"); fi
-          report=$(uv run so-tagger collect "${count[@]}")
+          report=$(uv run so-tagger collect "${count[@]}" --data-stats "$DATA_STATS")
           echo "$report"
           {
             echo "report<<END_OF_REPORT"
@@ -106,6 +111,11 @@ jobs:
           # The size of the grown raw dataset, quoted in the regenerated report.
           raw_questions=$(uv run so-tagger raw-questions)
           echo "raw_questions=$raw_questions" >> "$GITHUB_OUTPUT"
+          # The raw dataset before and after the collection, for the summary.
+          {
+            echo "raw_questions_before=$(jq --exit-status .raw_questions_before "$DATA_STATS")"
+            echo "raw_questions_after=$(jq --exit-status .raw_questions_after "$DATA_STATS")"
+          } >> "$GITHUB_OUTPUT"
 
       # The split extends the Previous split, read from the Production release's tag (ADR 0008).
       - name: Prepare the data and extend the split
@@ -125,6 +135,14 @@ jobs:
         with:
           name: pipeline-data-${{ steps.version.outputs.release_tag }}
           path: data/
+          if-no-files-found: error
+
+      # Its own small artifact, so that the publish block of the real run downloads only it.
+      - name: Upload the data statistics
+        uses: actions/upload-artifact@v7
+        with:
+          name: pipeline-data-stats-${{ steps.version.outputs.release_tag }}
+          path: ${{ env.DATA_STATS }}
           if-no-files-found: error
 
   train:
@@ -292,6 +310,8 @@ jobs:
           RELEASE_TAG: ${{ needs.collect.outputs.release_tag }}
           PRODUCTION: ${{ needs.collect.outputs.production }}
           COLLECTION: ${{ needs.collect.outputs.collection }}
+          RAW_QUESTIONS_BEFORE: ${{ needs.collect.outputs.raw_questions_before }}
+          RAW_QUESTIONS_AFTER: ${{ needs.collect.outputs.raw_questions_after }}
           LINEAR_GATE: ${{ needs.train.outputs.linear_gate }}
           TRANSFORMER_GATE: ${{ needs.train.outputs.transformer_gate }}
         run: |
@@ -310,6 +330,10 @@ jobs:
               echo '```text'
               echo "${COLLECTION:-No Question collected: the log of the collect job says why.}"
               echo '```'
+              if [ -n "$RAW_QUESTIONS_BEFORE" ]; then
+                echo
+                echo "Raw dataset: $RAW_QUESTIONS_BEFORE Questions before the collection, $RAW_QUESTIONS_AFTER after."
+              fi
               echo
               echo "## Quality gates"
               echo

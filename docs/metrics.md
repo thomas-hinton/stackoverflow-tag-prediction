@@ -132,6 +132,43 @@ Both files are written whatever the verdict. The JSON file is a single object:
 The Taggers of one side must share their version and Supported tags, and the Candidate's must
 be those of the prepared data (`--prepared-dir`); `compare` refuses to run otherwise.
 
+## Data statistics file (`schema_version` 1)
+
+`so-tagger collect --data-stats <file>` also writes how much one collection grew the raw dataset,
+once the Questions are appended. The pipeline writes it to `metrics/data-stats.json` and
+`so-tagger release-notes --data-stats` reads it, next to the comparison file, to show the raw
+Questions before and after in the Data section of the Release notes. A collection that appends
+nothing fails and writes no file.
+
+```bash
+uv run so-tagger collect --count 200 --data-stats metrics/data-stats.json
+```
+
+The file is a single object:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `schema_version` | int | `1`. Bumped on any breaking change to this schema. |
+| `raw_questions_before` | int | Questions in the raw dataset before the collection. |
+| `raw_questions_after` | int | Questions in the raw dataset after it. |
+| `questions_requested` | int | Questions asked for (`--count`, or `default_questions` of `[collection]`). |
+| `questions_collected` | int | Questions returned with at least the minimum score, including those the dataset already held. |
+| `questions_appended` | int | Questions appended to the raw dataset. |
+
+They are the numbers of `collect`'s report (`Asked for 1000 Questions: 1003 collected, 980
+appended, 23 already in the dataset.`):
+
+```json
+{
+  "schema_version": 1,
+  "raw_questions_before": 4200,
+  "raw_questions_after": 5180,
+  "questions_requested": 1000,
+  "questions_collected": 1003,
+  "questions_appended": 980
+}
+```
+
 ## Results on the test split
 
 The results of the released Taggers (v1.0.0), with per-Tag tables and charts, are in the

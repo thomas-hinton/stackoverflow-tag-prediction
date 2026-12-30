@@ -649,7 +649,8 @@ The next morning, the run has one of two outcomes:
 CT is the manual entry point of two reusable building blocks, which other workflows can call
 through `workflow_call`: the **train** block
 ([`ct-train.yml`](../.github/workflows/ct-train.yml)) and the **publish** block
-([`ct-publish.yml`](../.github/workflows/ct-publish.yml)).
+([`ct-publish.yml`](../.github/workflows/ct-publish.yml)). The publish block can also be launched
+by hand on its own, to [republish a Release from a train run](#republishing-a-release-from-a-train-run).
 
 ```mermaid
 flowchart LR
@@ -770,20 +771,54 @@ template's line, and no Release is created with broken notes. Each part of the n
 | Links | `run_url`, `pull_request_url` | `--run-url`, `--pull-request-url` |
 | Quality gate | `quality_gate_table` | the `--metrics` files and the floors of `--config`, always |
 | Data and comparison (pipeline only) | `comparison` (the section), `data_table`, `added_tags`, `removed_tags`, `production_version`, `comparison_verdict`, `n_test_questions`, `candidate_supported_tags`, `tolerance`, `comparison_table` | `--comparison`, the [comparison file](metrics.md#comparison-file-schema_version-1) written by `compare` |
+| Raw dataset row of `data_table` (pipeline only) | none: a row "Questions in the raw dataset" of `data_table`, before the collection for the Production release and after it for this Release | `--data-stats`, the [data statistics file](metrics.md#data-statistics-file-schema_version-1) written by `collect --data-stats`; it needs `--comparison` |
 | Images | `images` | `--repository` with `--release-tag`: the three images CD publishes |
 | Public demo | `demo_url` | `--demo-url` |
 
+`data_table` always holds the "Questions trained and tuned on" (train plus validation) and
+"Supported tags" rows. With `--data-stats`, a first row "Questions in the raw dataset" is added;
+without it, the notes are exactly those rendered before the option existed.
+
 A Release launched by hand from CT has no comparison file: its notes have no data or comparison
 section. The publish block takes the comparison artifact (holding `comparison.json` at its root),
-the pull request and the demo URL through its optional `comparison_artifact`, `pull_request_url`
-and `demo_url` inputs; no workflow passes them yet, the [pipeline](#the-automated-pipeline)'s real
-run will.
+the data statistics artifact (holding `data-stats.json` at its root), the pull request and the
+demo URL through its optional `comparison_artifact`, `data_stats_artifact`, `pull_request_url` and
+`demo_url` inputs; no workflow passes them yet, the [pipeline](#the-automated-pipeline)'s real run
+will.
 
 ```bash
 uv run so-tagger release-notes --metrics metrics/linear-test.json \
   --metrics metrics/transformer-test.json --release-tag v1.4.0 \
-  --comparison metrics/comparison.json --repository thomas-hinton/stackoverflow-tag-prediction
+  --comparison metrics/comparison.json --data-stats metrics/data-stats.json \
+  --repository thomas-hinton/stackoverflow-tag-prediction
 ```
+
+### Republishing a Release from a train run
+
+When a run trained and gated both Taggers but the Release was not created (the publication
+failed after the merge, for example), launch the publish block by hand on the artifacts of that
+run, without retraining:
+
+```bash
+gh workflow run ct-publish.yml -f run_id=<train run id> -f release_tag=vX.Y.Z -f target=<full SHA on main>
+# a pipeline run also passes its notes' pipeline sections:
+#   -f comparison_artifact=pipeline-comparison-vX.Y.Z -f data_stats_artifact=pipeline-data-stats-vX.Y.Z
+#   -f pull_request_url=... -f demo_url=...
+gh run watch
+```
+
+It takes the same inputs as when CT or the pipeline calls it, and keeps every check: the tag
+format, a full SHA, a numeric run id, a target on `main`, a tag and a Release not taken, and both
+Taggers' artifacts found in that run. It creates the Release with the default token, so no
+`release` event fires: then launch CD (`gh workflow run cd.yml -f release_tag=vX.Y.Z`) and, for
+the public demo, the [Render deployment](#7-updating) by hand.
+
+- **Never while a pipeline or CT run is in progress.** The publish block declares no
+  concurrency group (its callers hold `ct`, and declaring it would deadlock them), so nothing
+  stops a manual launch from racing a run that publishes too.
+- **Only within the artifact retention period.** GitHub deletes a run's artifacts after the
+  repository's retention period, 90 days here (**Settings → Actions → General → Artifact and
+  log retention**). Past it, the Taggers are gone and the only way is to train again.
 
 ### Quality-gate floors
 
@@ -866,6 +901,7 @@ flowchart LR
     compare --> summary["summary"]
     docs --> summary
     collect -.-> data[("pipeline-data-vX.Y.Z")]
+    collect -.-> stats[("pipeline-data-stats-vX.Y.Z")]
     data -.-> train
     data -.-> compare
     release[("Production release<br/>split and Taggers")] -.-> collect
@@ -881,19 +917,21 @@ check that extension, and by compare for its Taggers.*
 
 1. **collect** checks the inputs and both caps (`so-tagger collect --check-only`), computes the
    version with `so-tagger next-version` (a MINOR bump of the Production release: `v1.2.0` gives
-   `1.3.0`; PATCH and MAJOR versions stay manual, through CT), then runs `collect`, counts the
-   Questions of the grown raw dataset with `so-tagger raw-questions`, and runs `prepare` and
-   `split --previous-split`. It needs a published Release: with none, there is nothing to
-   compare a Candidate with, and the first one comes from CT. The
-   [StackExchange key](#the-stackexchange-key) is optional.
+   `1.3.0`; PATCH and MAJOR versions stay manual, through CT), then runs `collect`, which also
+   writes the [data statistics file](metrics.md#data-statistics-file-schema_version-1) (the raw
+   Questions before and after the collection), counts the Questions of the grown raw dataset with
+   `so-tagger raw-questions`, and runs `prepare` and `split --previous-split`. It needs a
+   published Release: with none, there is nothing to compare a Candidate with, and the first one
+   comes from CT. The [StackExchange key](#the-stackexchange-key) is optional.
 2. **train** calls the CT train block on that data.
 3. **compare** runs [`so-tagger compare`](#comparing-a-candidate-with-the-production-release)
    against the Taggers of the Production release, and fails when one of the Candidate's is worse.
 4. **docs** regenerates the [generated blocks](development.md#generated-documentation-blocks) for
    the computed version, quoting the size of the grown raw dataset (`--raw-questions`). It comes
    after the training because those blocks quote the Candidate's metrics.
-5. **summary** always runs: the version, the Questions asked for, collected and appended, each
-   quality-gate verdict, and the comparison with both micro-F1 side by side.
+5. **summary** always runs: the version, the Questions asked for, collected and appended, the
+   raw Questions before and after the collection, each quality-gate verdict, and the comparison
+   with both micro-F1 side by side.
 
 **compare** and **docs** also run when a Tagger failed its quality gate, so that a run gives every
 verdict. They are skipped when a Tagger never reached its gate.
@@ -903,6 +941,7 @@ The run is green only when both gates and the comparison pass. Its artifacts are
 | Artifact | Content |
 | --- | --- |
 | `pipeline-data-vX.Y.Z` | The content of `data/`: the grown raw dataset, the prepared data and the split. |
+| `pipeline-data-stats-vX.Y.Z` | `data-stats.json`, the [data statistics file](metrics.md#data-statistics-file-schema_version-1). The real run will pass it to the publish block as `data_stats_artifact`. |
 | `<kind>-tagger-vX.Y.Z`, `<kind>-verdict-vX.Y.Z` | The Candidate's Taggers, metrics files and gate results, as in a CT run. |
 | `pipeline-comparison-vX.Y.Z` | `comparison.json` and `comparison.md`. |
 | `pipeline-docs-vX.Y.Z` | The README, the report with its charts and metrics files, and this guide, regenerated. |

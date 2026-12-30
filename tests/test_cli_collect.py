@@ -179,6 +179,47 @@ def test_collect_appends_questions_in_the_raw_format_that_prepare_and_split_read
         assert outcome.exit_code == 0, outcome.output
 
 
+def test_collect_writes_the_data_statistics_of_the_collection(
+    tmp_path: Path, fixture_config: Path, raw: Path, stackexchange: FakeStackExchange
+) -> None:
+    page = copy.deepcopy(PAGE_1)
+    # The fixture dataset already holds post 1007: collected, but not appended.
+    page["items"][0]["question_id"] = 1007
+    stackexchange.queue(page, PAGE_2)
+    before = len({row["post_id"] for row in read_rows(raw)})
+    stats = tmp_path / "metrics" / "data-stats.json"
+
+    result = collect(
+        stackexchange, raw, fixture_config, "--count", "60", "--data-stats", str(stats)
+    )
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(stats.read_text(encoding="utf-8")) == {
+        "schema_version": 1,
+        "raw_questions_before": before,
+        "raw_questions_after": before + 60,
+        "questions_requested": 60,
+        "questions_collected": 61,
+        "questions_appended": 60,
+    }
+    assert len({row["post_id"] for row in read_rows(raw)}) == before + 60
+    assert f"Data statistics written to {stats}" in result.output
+
+
+def test_a_failed_collection_writes_no_data_statistics(
+    tmp_path: Path, fixture_config: Path, raw: Path, stackexchange: FakeStackExchange
+) -> None:
+    stackexchange.queue({"items": [], "has_more": False, "quota_max": 300, "quota_remaining": 0})
+    stats = tmp_path / "data-stats.json"
+
+    result = collect(
+        stackexchange, raw, fixture_config, "--count", "10", "--data-stats", str(stats)
+    )
+
+    assert result.exit_code == 1
+    assert not stats.exists()
+
+
 def test_questions_already_in_the_dataset_are_not_appended_twice(
     fixture_config: Path, raw: Path, stackexchange: FakeStackExchange
 ) -> None:

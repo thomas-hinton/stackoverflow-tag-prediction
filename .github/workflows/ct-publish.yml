@@ -6,16 +6,23 @@ name: CT publish
 # The Release notes are rendered here, from the versioned template of the target commit
 # (`so-tagger release-notes`, src/so_tagger/templates/release-notes.md), for every Release. A
 # manual CT run gives only the required inputs. The optional comparison_artifact,
-# pull_request_url and demo_url inputs fill the template's pipeline sections (the comparison with
-# the Production release, the pull request, the public demo); the pipeline's real run, still to
-# come, is meant to pass them (its dry run publishes nothing).
+# data_stats_artifact, pull_request_url and demo_url inputs fill the template's pipeline sections
+# (the data and the comparison with the Production release, the pull request, the public demo);
+# the pipeline's real run, still to come, is meant to pass them (its dry run publishes nothing).
 #
 # The Release is created with the default GITHUB_TOKEN, so no `release` event fires and the CD
 # workflow is not started twice: the caller calls CD itself through `workflow_call`.
 #
+# It can also be launched by hand, with the same inputs, to republish a Release from the
+# artifacts of the run that trained it when its publication failed after the merge (see
+# docs/operations.md, "Republishing a Release from a train run"). CD and the Render deployment
+# are then launched by hand too.
+#
 # It declares no concurrency group: its callers hold `ct`, and a called workflow declaring its
-# caller's group would deadlock.
+# caller's group would deadlock. A manual launch must therefore not run while a pipeline or CT
+# run is in progress.
 on:
+  # Both triggers take the same inputs (checked by tests/test_workflow_contracts.py).
   workflow_call:
     inputs:
       run_id:
@@ -35,6 +42,11 @@ on:
         required: false
         type: string
         default: ""
+      data_stats_artifact:
+        description: "Artifact of run_id holding data-stats.json (from `so-tagger collect --data-stats`) at its root; empty for a manual CT Release"
+        required: false
+        type: string
+        default: ""
       pull_request_url:
         description: "Pull request the Release comes from, linked from the notes"
         required: false
@@ -49,6 +61,40 @@ on:
       released:
         description: "true once the Release is created"
         value: ${{ jobs.publish.outputs.released }}
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Id of the train run whose artifacts are published"
+        required: true
+        type: string
+      release_tag:
+        description: "Release tag to create (vMAJOR.MINOR.PATCH)"
+        required: true
+        type: string
+      target:
+        description: "Commit of main the Release is tagged on (full SHA)"
+        required: true
+        type: string
+      comparison_artifact:
+        description: "Artifact of run_id holding comparison.json (from `so-tagger compare`) at its root; empty for a manual CT Release"
+        required: false
+        type: string
+        default: ""
+      data_stats_artifact:
+        description: "Artifact of run_id holding data-stats.json (from `so-tagger collect --data-stats`) at its root; empty for a manual CT Release"
+        required: false
+        type: string
+        default: ""
+      pull_request_url:
+        description: "Pull request the Release comes from, linked from the notes"
+        required: false
+        type: string
+        default: ""
+      demo_url:
+        description: "Public demo that will serve the Release, linked from the notes"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write # create the Release
@@ -141,6 +187,15 @@ jobs:
           name: ${{ inputs.comparison_artifact }}
           path: comparison
 
+      - name: Download the data statistics
+        if: ${{ inputs.data_stats_artifact != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          name: ${{ inputs.data_stats_artifact }}
+          path: data-stats
+
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.0
         with:
@@ -154,12 +209,14 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ inputs.run_id }}
           COMPARISON_ARTIFACT: ${{ inputs.comparison_artifact }}
+          DATA_STATS_ARTIFACT: ${{ inputs.data_stats_artifact }}
           PULL_REQUEST_URL: ${{ inputs.pull_request_url }}
           DEMO_URL: ${{ inputs.demo_url }}
         run: |
           uv sync --frozen
           options=()
           if [ -n "$COMPARISON_ARTIFACT" ]; then options+=(--comparison comparison/comparison.json); fi
+          if [ -n "$DATA_STATS_ARTIFACT" ]; then options+=(--data-stats data-stats/data-stats.json); fi
           if [ -n "$PULL_REQUEST_URL" ]; then options+=(--pull-request-url "$PULL_REQUEST_URL"); fi
           if [ -n "$DEMO_URL" ]; then options+=(--demo-url "$DEMO_URL"); fi
           uv run so-tagger release-notes \
