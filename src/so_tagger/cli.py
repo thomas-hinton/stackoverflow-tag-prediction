@@ -215,6 +215,14 @@ def collect(
         bool,
         typer.Option("--check-only", help="Check both caps, then stop without collecting."),
     ] = False,
+    data_stats: Annotated[
+        Path | None,
+        typer.Option(
+            help="Also write the data statistics file there: the raw Questions before and "
+            "after the collection, and the Questions asked for, collected and appended.",
+            dir_okay=False,
+        ),
+    ] = None,
 ) -> None:
     """Grow the raw dataset with StackOverflow Questions from the StackExchange API.
 
@@ -223,7 +231,8 @@ def collect(
     skipping post ids the dataset already holds. Runs above the per-run cap, or that would take
     the dataset above the total cap, are refused before any request; --check-only stops there.
     Sends the key in the STACKEXCHANGE_KEY environment variable when it is set. Collecting fewer
-    Questions than asked is a warning; collecting none fails and leaves the dataset untouched.
+    Questions than asked is a warning; collecting none fails and leaves the dataset untouched,
+    and writes no data statistics file.
     """
     with _user_errors():
         settings = load_config(config).collection
@@ -255,6 +264,9 @@ def collect(
                 + collection.report()
             )
         append_raw_questions(raw, (item.question for item in collection.new), read_tag_ids(raw))
+        if data_stats is not None:
+            stats = collection.data_stats(len(questions), len(read_raw_questions(raw)))
+            _write_text(data_stats, _json_text(stats))
     typer.echo(collection.report())
     if len(collection.new) < requested:
         typer.echo(
@@ -263,6 +275,8 @@ def collect(
             err=True,
         )
     typer.echo(f"Raw dataset updated: {raw}")
+    if data_stats is not None:
+        typer.echo(f"Data statistics written to {data_stats}")
 
 
 @app.command("raw-questions")
@@ -650,6 +664,14 @@ def release_notes_command(
             dir_okay=False,
         ),
     ] = None,
+    data_stats: Annotated[
+        Path | None,
+        typer.Option(
+            help="Data statistics file written by `collect --data-stats`: adds the raw "
+            "Questions before and after the collection to the data (needs --comparison).",
+            dir_okay=False,
+        ),
+    ] = None,
     repository: Annotated[
         str | None,
         typer.Option(help="GitHub repository (OWNER/NAME) whose images CD publishes."),
@@ -670,7 +692,8 @@ def release_notes_command(
     quality-gate verdict against the floors of the configuration and, when given, the version,
     the links to the run and the pull request, the published images and the public demo. With
     --comparison, they also hold the data before and after and each Tagger against the
-    Production release. The metrics files must share the split, dataset and commit. Fails
+    Production release, and with --data-stats the raw Questions before and after the
+    collection. The metrics files must share the split, dataset and commit. Fails
     without printing anything when the template does not parse or leaves a placeholder
     unfilled.
     """
@@ -678,12 +701,14 @@ def release_notes_command(
         floors = load_config(config).quality_gate.min_test_micro_f1
         reports = [read_metrics_file(path) for path in metrics]
         compared = None if comparison is None else _read_comparison_file(comparison)
+        stats = None if data_stats is None else _read_data_stats_file(data_stats)
         notes = release_notes(
             reports,
             run_url,
             release_tag=release_tag,
             floors=floors,
             comparison=compared,
+            data_stats=stats,
             repository=repository,
             pull_request_url=pull_request_url,
             demo_url=demo_url,
@@ -702,6 +727,20 @@ def _read_comparison_file(path: Path) -> dict[str, Any]:
     if not isinstance(report, dict):
         raise ReleaseError(f"{path} is not a comparison file: it is not a JSON object.")
     return report
+
+
+def _read_data_stats_file(path: Path) -> dict[str, Any]:
+    try:
+        stats = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise ReleaseError(
+            f"No data statistics file at {path}: run `collect --data-stats` first."
+        ) from error
+    except json.JSONDecodeError as error:
+        raise ReleaseError(f"{path} is not a data statistics file: {error}.") from error
+    if not isinstance(stats, dict):
+        raise ReleaseError(f"{path} is not a data statistics file: it is not a JSON object.")
+    return stats
 
 
 @app.command("report-tables")

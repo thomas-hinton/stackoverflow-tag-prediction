@@ -41,6 +41,8 @@ Tags are written to the dataset."""
 KEYLESS_QUOTA = 300
 """Requests a day the API allows an address that sends no key."""
 REQUEST_TIMEOUT = 60
+DATA_STATS_SCHEMA_VERSION = 1
+"""Version of the data statistics file written by `collect --data-stats` (docs/metrics.md)."""
 
 
 class CollectionError(ValueError):
@@ -138,6 +140,17 @@ class Collection:
     stop_reason: str | None = None
     """Why collection stopped before reaching ``requested``."""
     quota_remaining: int | None = None
+
+    def data_stats(self, raw_before: int, raw_after: int) -> dict[str, int]:
+        """The data statistics file: the raw dataset's Questions around this collection."""
+        return {
+            "schema_version": DATA_STATS_SCHEMA_VERSION,
+            "raw_questions_before": raw_before,
+            "raw_questions_after": raw_after,
+            "questions_requested": self.requested,
+            "questions_collected": len(self.new) + self.already_known,
+            "questions_appended": len(self.new),
+        }
 
     def report(self) -> str:
         collected = len(self.new) + self.already_known

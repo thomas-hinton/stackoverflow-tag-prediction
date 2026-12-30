@@ -273,6 +273,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 LINEAR_METRICS = FIXTURES / "metrics" / "linear-metrics.json"
 TRANSFORMER_METRICS = FIXTURES / "metrics" / "transformer-metrics.json"
 COMPARISON = FIXTURES / "metrics" / "comparison.json"
+DATA_STATS = FIXTURES / "metrics" / "data-stats.json"
 RUN_URL = "https://github.com/o/r/actions/runs/42"
 PULL_REQUEST_URL = "https://github.com/o/r/pull/80"
 DEMO_URL = "https://so-tagger-demo.onrender.com"
@@ -330,6 +331,74 @@ def test_pipeline_release_notes_hold_the_data_the_comparison_and_the_delivery(
     assert "`ghcr.io/owner/repo-demo:v1.4.0`" in notes
     assert DEMO_URL in notes
     assert "{{" not in notes
+
+
+def test_pipeline_release_notes_show_the_raw_questions_before_and_after_the_collection(
+    fixture_config: Path,
+) -> None:
+    without = render_notes("--comparison", COMPARISON, config=fixture_config)
+    result = render_notes(
+        "--comparison", COMPARISON, "--data-stats", DATA_STATS, config=fixture_config
+    )  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    data_section = (
+        "|  | Production release (v1.3.0) | This Release |\n"
+        "| --- | ---: | ---: |\n"
+        "| Questions in the raw dataset | 4200 | 5180 |\n"
+        "| Questions trained and tuned on | 2800 | 3485 |\n"
+        "| Supported tags | 11 | 12 |\n"
+    )
+    assert data_section in result.output
+    # The new row is the only difference.
+    assert result.output.replace("| Questions in the raw dataset | 4200 | 5180 |\n", "") == (
+        without.output
+    )
+
+
+def write_data_stats(tmp_path: Path, **changes: object) -> Path:
+    stats = {**json.loads(DATA_STATS.read_text(encoding="utf-8")), **changes}
+    path = tmp_path / "data-stats.json"
+    path.write_text(json.dumps(stats), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (None, "No data statistics file at"),
+        ("{not json", "is not a data statistics file"),
+        ("[1, 2]", "is not a data statistics file: it is not a JSON object"),
+        ({"schema_version": 2}, "has schema_version 2, not 1"),
+        ({"raw_questions_before": "many"}, "lacks what the Release notes need"),
+    ],
+    ids=["missing", "not-json", "not-an-object", "wrong-schema-version", "bad-count"],
+)
+def test_an_unusable_data_statistics_file_fails_clearly_and_writes_no_notes(
+    content: str | dict[str, object] | None, message: str, fixture_config: Path, tmp_path: Path
+) -> None:
+    if isinstance(content, dict):
+        path = write_data_stats(tmp_path, **content)
+    else:
+        path = tmp_path / "data-stats.json"
+        if content is not None:
+            path.write_text(content, encoding="utf-8")
+
+    result = render_notes(
+        "--comparison", COMPARISON, "--data-stats", path, config=fixture_config
+    )  # fmt: skip
+
+    assert result.exit_code == 1
+    assert message in result.output
+    assert "##" not in result.output
+
+
+def test_data_statistics_without_a_comparison_are_refused(fixture_config: Path) -> None:
+    result = render_notes("--data-stats", DATA_STATS, config=fixture_config)
+
+    assert result.exit_code == 1
+    assert "--data-stats needs --comparison" in result.output
+    assert "##" not in result.output
 
 
 def test_manual_ct_release_notes_have_no_data_or_comparison_section(fixture_config: Path) -> None:

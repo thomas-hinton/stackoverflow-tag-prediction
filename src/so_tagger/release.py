@@ -21,6 +21,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from so_tagger.collection import DATA_STATS_SCHEMA_VERSION
 from so_tagger.quality_gate import check_quality_gate
 from so_tagger.taggers.base import METADATA_FILE, TaggerMetadata
 from so_tagger.template import render
@@ -133,6 +134,7 @@ def release_notes(
     release_tag: str | None = None,
     floors: Mapping[str, float] | None = None,
     comparison: Mapping[str, Any] | None = None,
+    data_stats: Mapping[str, Any] | None = None,
     repository: str | None = None,
     pull_request_url: str | None = None,
     demo_url: str | None = None,
@@ -148,14 +150,17 @@ def release_notes(
     Each optional part has its own section, kept only when what fills it is given:
     ``release_tag`` (the version heading), ``floors`` (each Tagger's quality-gate verdict),
     ``comparison`` (a comparison file written by ``compare``: the data before and after, and
-    each Tagger against the Production release), ``repository`` with ``release_tag`` (the
+    each Tagger against the Production release), ``data_stats`` (a data statistics file written
+    by ``collect``: the raw Questions before and after, a row of the data section, so it needs
+    ``comparison``), ``repository`` with ``release_tag`` (the
     images CD publishes) and ``demo_url``. Without a comparison file, the notes are those of a
     Release launched by hand from CT.
 
     ``template`` replaces the versioned template.
     Raises ``ReleaseError`` when a metrics file lacks a value, when two files measure the same
     Tagger kind, when the files were not measured on the same split, dataset and commit, or
-    when the comparison file does not compare the same Tagger kinds; ``TemplateError`` when the
+    when the comparison file does not compare the same Tagger kinds, when the data statistics
+    file is unusable or comes without a comparison file; ``TemplateError`` when the
     template does not parse or leaves a placeholder unfilled.
     """
     if not reports:
@@ -222,7 +227,7 @@ def release_notes(
         "quality_gate_table": None if floors is None else _gate_table(reports, floors),
         "images": _images(repository, release_tag) if repository and release_tag else None,
         "demo_url": demo_url or None,
-        **_comparison_values(comparison, kinds),
+        **_comparison_values(comparison, kinds, _raw_questions_row(data_stats, comparison)),
     }
     try:
         text = template.read_text(encoding="utf-8")
@@ -283,8 +288,39 @@ _COMPARISON_NAMES = (
 )
 
 
+def _raw_questions_row(
+    data_stats: Mapping[str, Any] | None, comparison: Mapping[str, Any] | None
+) -> list[str]:
+    """The data section's row of raw Questions, from a data statistics file written by `collect`.
+
+    The raw dataset before the collection is the Production release's.
+    """
+    if data_stats is None:
+        return []
+    if comparison is None:
+        raise ReleaseError(
+            "--data-stats needs --comparison: the raw Questions are a row of the data section, "
+            "which only a pipeline Release has."
+        )
+    if data_stats.get("schema_version") != DATA_STATS_SCHEMA_VERSION:
+        raise ReleaseError(
+            f"The data statistics file has schema_version {data_stats.get('schema_version')!r}, "
+            f"not {DATA_STATS_SCHEMA_VERSION}: write it again with `collect --data-stats`."
+        )
+    counts = []
+    for name in ("raw_questions_before", "raw_questions_after"):
+        count = data_stats.get(name)
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+            raise ReleaseError(
+                f"The data statistics file lacks what the Release notes need: '{name}' is "
+                f"{count!r}, not a number of Questions."
+            )
+        counts.append(str(count))
+    return [markdown_row("Questions in the raw dataset", counts)]
+
+
 def _comparison_values(
-    comparison: Mapping[str, Any] | None, kinds: Sequence[str]
+    comparison: Mapping[str, Any] | None, kinds: Sequence[str], extra_data_rows: Sequence[str]
 ) -> dict[str, str | None]:
     """What the data and comparison sections say, from a comparison file written by `compare`."""
     if comparison is None:
@@ -305,6 +341,7 @@ def _comparison_values(
         production_version = str(production["version"])
         production_label = f"Production release ({production_version})"
         data_rows = [
+            *extra_data_rows,
             markdown_row(
                 "Questions trained and tuned on",
                 [str(production["n_questions"]), str(candidate["n_questions"])],

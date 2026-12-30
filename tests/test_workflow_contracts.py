@@ -99,7 +99,7 @@ def test_the_train_block_is_callable_with_a_release_tag_the_taggers_and_a_ref() 
 def test_the_publish_block_is_callable_with_a_run_id_a_release_tag_and_a_target_commit() -> None:
     call = load(PUBLISH)["on"]["workflow_call"]
 
-    assert set(load(PUBLISH)["on"]) == {"workflow_call"}
+    assert set(load(PUBLISH)["on"]) == {"workflow_call", "workflow_dispatch"}
     assert {name for name, spec in call["inputs"].items() if spec["required"]} == {
         "run_id",
         "release_tag",
@@ -111,7 +111,7 @@ def test_the_publish_block_is_callable_with_a_run_id_a_release_tag_and_a_target_
 def test_the_publish_block_takes_what_the_pipeline_release_notes_add_as_optional_inputs() -> None:
     inputs = load(PUBLISH)["on"]["workflow_call"]["inputs"]
 
-    for name in ("comparison_artifact", "pull_request_url", "demo_url"):
+    for name in ("comparison_artifact", "data_stats_artifact", "pull_request_url", "demo_url"):
         assert inputs[name] == {
             "description": inputs[name]["description"],
             "required": False,
@@ -128,11 +128,43 @@ def test_the_publish_block_renders_the_release_notes_from_the_template() -> None
 
     assert render < create
     assert "> release-notes.md" in runs[render]
-    for option in ("--release-tag", "--repository", "--run-url", "--comparison"):
+    for option in ("--release-tag", "--repository", "--run-url", "--comparison", "--data-stats"):
         assert option in runs[render]
     assert "--notes-file release-notes.md" in runs[create]
     # The train run's notes are not reused: the publish block renders its own.
     assert "release-notes.md" not in "".join(runs[:render])
+
+
+def test_the_publish_block_can_be_launched_by_hand_with_the_inputs_of_its_call() -> None:
+    # To republish a Release from the train run's artifacts after a failure past the merge.
+    triggers = load(PUBLISH)["on"]
+
+    assert triggers["workflow_dispatch"]["inputs"] == triggers["workflow_call"]["inputs"]
+
+
+def test_the_publish_block_passes_the_data_statistics_only_when_their_artifact_is_given() -> None:
+    steps = load(PUBLISH)["jobs"]["publish"]["steps"]
+    (download,) = [
+        step
+        for step in steps_using(PUBLISH, "publish", "actions/download-artifact")
+        if step["with"].get("name") == "${{ inputs.data_stats_artifact }}"
+    ]
+    render = step_script(PUBLISH, "publish", "Write the Release notes")
+    write = next(step for step in steps if step.get("name") == "Write the Release notes")
+
+    assert download["if"] == "${{ inputs.data_stats_artifact != '' }}"
+    assert download["with"]["run-id"] == "${{ inputs.run_id }}"
+    assert write["env"]["DATA_STATS_ARTIFACT"] == "${{ inputs.data_stats_artifact }}"
+    assert (
+        'if [ -n "$DATA_STATS_ARTIFACT" ]; then '
+        "options+=(--data-stats data-stats/data-stats.json); fi"
+    ) in render
+
+
+def test_ct_calls_the_publish_block_with_its_required_inputs_only() -> None:
+    _, publish = job_calling(load(CT), PUBLISH)
+
+    assert set(publish["with"]) == {"run_id", "release_tag", "target"}
 
 
 @pytest.mark.parametrize("block", [TRAIN, PUBLISH])
@@ -663,13 +695,47 @@ def test_the_pipeline_checks_the_caps_and_the_version_before_collecting() -> Non
 def test_the_pipeline_trains_on_its_uncommitted_data_through_the_train_block() -> None:
     pipeline = load(PIPELINE)
     _, train = job_calling(pipeline, TRAIN)
-    (upload,) = steps_using(PIPELINE, "collect", "actions/upload-artifact")
+    upload, *_ = steps_using(PIPELINE, "collect", "actions/upload-artifact")
     tag = "${{ needs.collect.outputs.release_tag }}"
 
     assert train["needs"] == "collect"
     assert train["with"] == {"release_tag": tag, "data_artifact": f"pipeline-data-{tag}"}
     assert upload["with"]["name"] == "pipeline-data-${{ steps.version.outputs.release_tag }}"
     assert upload["with"]["path"] == "data/"
+
+
+def test_the_pipeline_uploads_the_data_statistics_of_its_collection_as_their_own_artifact() -> None:
+    pipeline = load(PIPELINE)
+    collection = step_script(PIPELINE, "collect", "Collect Questions")
+    uploads = {
+        step["with"]["name"]: step
+        for step in steps_using(PIPELINE, "collect", "actions/upload-artifact")
+    }
+    stats = uploads["pipeline-data-stats-${{ steps.version.outputs.release_tag }}"]
+
+    # The name the real run will hand the publish block as its data_stats_artifact.
+    assert '--data-stats "$DATA_STATS"' in collection
+    assert stats["with"]["path"] == "${{ env.DATA_STATS }}"
+    assert stats["with"]["if-no-files-found"] == "error"
+    assert pipeline["jobs"]["collect"]["env"]["DATA_STATS"] == "metrics/data-stats.json"
+    for count in ("raw_questions_before", "raw_questions_after"):
+        assert f'echo "{count}=' in collection
+        assert pipeline["jobs"]["collect"]["outputs"][count] == (
+            f"${{{{ steps.collection.outputs.{count} }}}}"
+        )
+
+
+def test_the_pipeline_summary_reads_the_raw_questions_from_the_collect_job() -> None:
+    write = next(
+        step
+        for step in load(PIPELINE)["jobs"]["summary"]["steps"]
+        if step.get("name") == "Write the summary"
+    )
+
+    assert (
+        write["env"]["RAW_QUESTIONS_BEFORE"] == "${{ needs.collect.outputs.raw_questions_before }}"
+    )
+    assert write["env"]["RAW_QUESTIONS_AFTER"] == "${{ needs.collect.outputs.raw_questions_after }}"
 
 
 def test_the_pipeline_reads_only_the_documented_stackexchange_key() -> None:
@@ -739,6 +805,8 @@ def write_pipeline_summary(tmp_path: Path, **env: str) -> str:
         "RELEASE_TAG": "v1.5.0",
         "PRODUCTION": "v1.4.0",
         "COLLECTION": "Asked for 200 Questions: 190 collected, 180 appended, 10 already.",
+        "RAW_QUESTIONS_BEFORE": "4200",
+        "RAW_QUESTIONS_AFTER": "4380",
         "LINEAR_GATE": "passed",
         "TRANSFORMER_GATE": "failed",
         **env,
@@ -764,6 +832,7 @@ def test_the_pipeline_summary_shows_the_version_the_counts_and_every_verdict(
     assert "Candidate v1.5.0" in summary
     assert "Production release v1.4.0" in summary
     assert "Asked for 200 Questions: 190 collected, 180 appended" in summary
+    assert "Raw dataset: 4200 Questions before the collection, 4380 after." in summary
     assert "| linear | passed | Quality gate passed: linear. |" in summary
     assert "| transformer | failed | Quality gate failed: 0.1. |" in summary
     assert table in summary
@@ -780,7 +849,14 @@ def test_the_pipeline_summary_says_what_did_not_run(tmp_path: Path) -> None:
 
 
 def test_the_pipeline_summary_says_when_no_candidate_was_versioned(tmp_path: Path) -> None:
-    summary = write_pipeline_summary(tmp_path, RELEASE_TAG="", PRODUCTION="", COLLECTION="")
+    summary = write_pipeline_summary(
+        tmp_path,
+        RELEASE_TAG="",
+        PRODUCTION="",
+        COLLECTION="",
+        RAW_QUESTIONS_BEFORE="",
+        RAW_QUESTIONS_AFTER="",
+    )
 
     assert "stopped before collecting" in summary
     assert "nothing published" in summary
